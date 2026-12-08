@@ -11,3 +11,9 @@ export async function assign(req, res) {
   const ticket = await workflow.assignTicket(req.params.id, req.body.assignedTo, req.user);
   res.json({ ticket });
 }
+
+// PATCH /api/tickets/:id/priority  { priority } → 200 { ticket }   (US12)
+export async function changePriority(req, res) {
+  const ticket = await workflow.changePriority(req.params.id, req.body.priority, req.user);
+  res.json({ ticket });
+}

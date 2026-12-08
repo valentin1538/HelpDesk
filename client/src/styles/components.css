@@ -759,6 +759,16 @@
   min-width: 0;
   margin: 0;
 }
+/* US11 / US12 — sélecteurs du panneau Gestion (assignation par l'admin, priorité par le support) */
+.property-select.input {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: var(--text-sm);
+}
+/* priorité : liseré à la couleur de la priorité, comme l'icône du badge */
+.property-select.input[class*='priority-'] {
+  border-left: 3px solid var(--priority-color);
+}
 .person {
   display: inline-flex;
   align-items: center;
@@ -923,6 +933,87 @@
   border-top: 1px solid var(--color-border);
   font-size: var(--text-sm);
   color: var(--color-text-secondary);
+}
+
+/* --- Toasts (US08) : en bas à droite, au-dessus du contenu --- */
+.toast-region {
+  position: fixed;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: min(360px, calc(100vw - 2 * var(--space-4)));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: flex-start;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+  pointer-events: auto;
+  animation: fade-up var(--duration-base) var(--ease-out);
+}
+.toast-body {
+  display: flex;
+  flex: 1;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--color-text);
+  text-decoration: none;
+}
+a.toast-body:hover strong {
+  color: var(--color-accent-text);
+}
+.toast-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+}
+.toast-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+.toast-text span {
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.toast-close {
+  flex: none;
+  margin: var(--space-2);
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+}
+.toast-close:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+@media (max-width: 640px) {
+  .toast-region {
+    right: var(--space-4);
+    bottom: var(--space-4);
+  }
 }
 
 /* =====================================================================

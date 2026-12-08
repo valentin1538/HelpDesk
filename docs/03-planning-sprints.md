@@ -205,17 +205,59 @@ Edoardo prend deux éléments **non bloquants**, sur lesquels personne n'attend 
 
 **Rappels (rétrospective du Sprint 2)** : une PR par élément, **vers `develop`**, poussée avant d'annoncer la tâche terminée ; `npm run format` (configuration du projet) avant chaque commit ; mise à jour de la collection Postman avec chaque route ; vérification dans le navigateur pour chaque rôle concerné. Fin de sprint : audit puis version `develop` → `main` (merge commit).
 
+### Bilan du Sprint 3 (08/12) — 🔄 en cours de clôture
+
+| Élément                                       | Responsable | Pts | État                                 |
+| --------------------------------------------- | ----------- | --- | ------------------------------------ |
+| US04 — File du support                        | Valentin    | 5   | ✅ PR #58                            |
+| US03 — Mes tickets                            | Valentin    | 3   | ✅ PR #58                            |
+| US11 — Assignation par l'admin                | Valentin    | 2   | ✅ PR #59                            |
+| US12 — Historique (changement de priorité)    | Valentin    | 2   | ✅ PR #60                            |
+| TECH-18 — Rapport IA + audit de fin de sprint | Valentin    | 1   | ✅ PR TECH-18                        |
+| US14 — Gestion des utilisateurs               | Edoardo     | 3   | 🔄 en cours (guide testé transmis)   |
+| TECH-17 — Intégration continue                | Edoardo     | 2   | ⏳ après US14 (guide testé transmis) |
+
+**Vélocité :** 13 pts livrés sur 18 prévus à la date du bilan (Valentin : 13 / 13). Les 5 pts d'Edoardo ne bloquent aucun autre élément. Le sprint sera clos, puis la version `develop` → `main` publiée, une fois US14 et TECH-17 mergées.
+
+**Audit de fin de sprint** (relecture du code fusionné, tests automatiques, parcours par rôle) :
+
+- **Tests :** formatage, lint, build ✅ · **collection Postman complète : 67 requêtes, 200 assertions, 0 échec** sur une base neuve.
+- **9 contrôles de cohérence des données ✅ :** rang de priorité = priorité ; statut, priorité et assigné = dernière entrée de l'historique ; assignés et destinataires des notifications d'assignation = membres du support ; numéros `HD-XXXX` sans trou.
+- **Corrigé :**
+  - **Dépendances de Socket.io (`ws`, `engine.io`)** : 3 failles « high » apparues depuis le Sprint 2, corrigées par `npm audit fix` → **0 vulnérabilité en production**. Un avis « moderate » reste sur `minimatch` : il ne concerne que nodemon, en développement, et sa correction imposerait une mise à jour cassante.
+  - **Page vide après une prise en charge** : prendre le dernier ticket d'une page de la file filtrée laissait une page vide sans pagination. On revient maintenant automatiquement à la dernière page existante.
+  - **Fil d'Ariane du détail** : il revient désormais à la liste d'origine **avec ses filtres** (« Mes tickets » ou « File du support »), au lieu de la file non filtrée.
+- **Après le merge** : le lockfile a changé, donc chacun relance `docker compose up --build`.
+
+**Rétrospective**
+
+- ➕
+  - Contrat d'API fixé au sprint planning : aucune attente ni aucun conflit sur le code entre les deux membres.
+  - Trois PR livrées et mergées dans la journée, chacune testée (API, Postman, navigateur par rôle et en mobile).
+  - Le code transmis au coéquipier était testé avant l'envoi.
+- ➖
+  - Les éléments d'Edoardo démarrent après ceux de Valentin, ce qui retarde la clôture et la version.
+  - Des conflits sont prévisibles sur les fichiers Postman générés.
+- 🔁 À changer :
+  - Point d'avancement en milieu de journée avec Edoardo.
+  - Merger en premier les PR qui touchent la collection Postman, puis régénérer.
+  - Vérifier chaque écran à 1366 px et en mobile.
+
 ## Sprint 4 — Temps réel & statistiques
 
-**Objectif :** la valeur ajoutée « différenciante ».
+**Objectif :** livrer les deux exigences techniques encore manquantes de l'énoncé — au moins une fonctionnalité temps réel (Socket.io) et l'exploitation statistique (Aggregation Pipeline).
 
-| Valentin — `server/`                                                                  | Edoardo — `client/`                                                    |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Serveur Socket.io, auth JWT au handshake, rooms (`user:<id>`, `ticket:<id>`, `staff`) | `SocketContext` (connexion avec le token), join/leave des rooms ticket |
-| Émission `ticket:created`, `ticket:updated`, `comment:created`, `notification:new`    | US07 mise à jour live du détail ticket, US08 toast + file live         |
-| US15 modèle + routes notifications                                                    | US15 centre de notifications (badge non lues)                          |
-| US10 endpoints `/stats/*` (Aggregation Pipeline)                                      | US10 dashboard (Recharts)                                              |
-| COULD si avance : US18 SLA                                                            | COULD si avance : US16 « en train d'écrire »                           |
+**Ajustement de l'équipe (08/12) :** US14 et TECH-17 (Sprint 3) prennent plus de temps que prévu ; Edoardo les termine et Valentin reprend l'ensemble du Sprint 4, serveur et client, pour ne pas retarder le chemin critique.
+
+| Élément        | Contenu                                                                                                    | Responsable |
+| -------------- | ---------------------------------------------------------------------------------------------------------- | ----------- |
+| US07           | Serveur Socket.io (JWT au handshake, rooms), détail du ticket mis à jour en direct, commentaires en direct | Valentin    |
+| US08           | Nouveau ticket : toast pour le support, file et « Mes tickets » rafraîchies en direct                      | Valentin    |
+| US15           | Notifications persistées + `notification:new`, centre de notifications (badge non lues)                    | Valentin    |
+| US10           | Endpoints `/stats/*` (Aggregation Pipeline) et tableau de bord admin                                       | Valentin    |
+| US14 / TECH-17 | Fin du Sprint 3 (gestion des comptes, intégration continue)                                                | Edoardo     |
+
+**Différenciation retenue :** US22 — détection d'incident de masse en temps réel (cf. [cadrage](01-dossier-cadrage.md)), planifiée au Sprint 5 une fois le MVP complet. Les rooms et événements du Sprint 4 sont conçus pour l'accueillir (bandeau diffusé à tous, regroupement poussé à la room `staff`).
 
 ## Sprint 5 — Qualité, docs & soutenance
 

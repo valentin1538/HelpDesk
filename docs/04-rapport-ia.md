@@ -171,3 +171,75 @@ Résultat : relecture du code fusionné, contrôles automatiques (lint, formatag
 2. Une PR par US, vers `develop`, ouverte et poussée avant d'annoncer la tâche terminée.
 3. Formatage par la configuration Prettier du projet (`npm run format`) avant chaque commit.
 4. Audit de fin de sprint systématique avant la clôture.
+
+---
+
+## Sprint 3 — Parcours complets (08/12/2026)
+
+### Prompts clés
+
+**1. Sprint planning et répartition**
+
+> « Prépare les US et tech du Sprint 3 dans Ready et fais-moi un plan d'action : qui fait quoi, sachant que je vais faire la plupart des choses ; il faut qu'Edoardo fasse des US ou tech non bloquantes. »
+
+Résultat : backlog du sprint en colonne Ready (US03, US04, US11, US12, US14, TECH-17, TECH-18), US13 fermée car déjà livrée avec US06, et un plan d'action dans le planning. Le chemin critique est confié à une seule personne : US03 et US04 partagent la même route, US11 et US12 le même panneau. Edoardo a reçu deux éléments sur lesquels personne n'attend, avec la liste de ses fichiers et de ses trois points de contact. Un **contrat** évite tout chevauchement : US11 utilise sa propre route `GET /api/staff`, pas celle d'US14.
+→ **Retenu.** Aucune attente ni aucun conflit de code entre les deux membres pendant le sprint.
+
+**2. Transmission au coéquipier**
+
+> « Oui, son guide » · « Fais-moi un message Teams entier avec ce que doit faire Edoardo. »
+
+Résultat : un guide pas à pas pour US14 et TECH-17 (branches, code complet, lignes exactes à modifier, tests par rôle, commandes Git, PR) et un message Teams prêt à envoyer. Tout a été **testé avant l'envoi** sur une copie temporaire du projet : 26 contrôles de l'API, la page vérifiée par rôle, la collection Postman complète et les étapes de la CI rejouées en local.
+→ **Retenu.** Le coéquipier part d'un code déjà validé.
+
+**3. Priorisation**
+
+> « On passe aux miennes du Sprint 3 : on commence par quoi ? »
+
+Résultat : recommandation argumentée de commencer par US04 et US03 (route commune, cœur de l'application, nécessaire aux démos d'US11 et US12), puis US11, US12 et TECH-18.
+→ **Retenu.** Ordre suivi tel quel.
+
+**4. Réalisation US par US**
+
+> « Oui, on y va » · « Mergé, go US11 » · « Mergé, go US12 »
+
+Résultat : chaque US est livrée de bout en bout (API, interface, Postman, documentation, PR vers `develop`), testée sur une base jetable puis dans le navigateur pour chaque rôle concerné :
+
+- **US03 / US04** : une seule route `GET /api/tickets` pour les deux vues. La règle RG1 est imposée par le serveur. La route gère les filtres, la recherche par référence, le tri par urgence et les compteurs ; `explain()` confirme que les index sont utilisés. Les filtres sont gardés dans l'URL et le support peut « Prendre en charge » depuis la liste.
+- **US11** : liste de l'équipe avec la charge de chacun, sélecteur d'assignation pour l'admin, notification `ticket_assigned` enregistrée.
+- **US12** : changement de priorité par le support ; le ticket change aussitôt de place dans la file, et la frise affiche le changement.
+
+→ **Retenu.** Trois PR (#58, #59, #60) mergées dans la journée.
+
+**5. Audit de fin de sprint**
+
+> « Go TECH-18 »
+
+Résultat : relecture du code fusionné et contrôles automatiques. Ils couvrent le formatage, le lint, le build, `npm audit`, la collection Postman complète (**67 requêtes, 200 assertions, 0 échec**) et 9 contrôles de cohérence des données. Trois points ont été corrigés avant la clôture (voir le bilan dans le planning).
+→ **Retenu.** Sprint vérifié avant la version.
+
+### Analyse critique
+
+**Apports**
+
+- **Conception qui évite les problèmes :** un contrat d'API décidé au sprint planning (`/api/staff` séparé de `/api/users`) et des fichiers placés pour ne pas se chevaucher (styles des listes dans un fichier à part, lignes de montage espacées) ont permis de travailler en parallèle sans attente ni conflit sur le code.
+- **Défauts détectés avant la livraison :**
+  - un technicien aurait vu **tous** les tickets dans « Mes tickets », d'où le filtre `createdBy=me` ;
+  - le tableau de la file débordait de l'écran, d'où la référence placée au-dessus du titre et le bouton « Prendre en charge » déplacé dans la colonne « Assigné à » ;
+  - la charge affichée dans le sélecteur ne se mettait pas à jour ;
+  - un paramètre répété dans l'URL provoquait une erreur serveur, d'où une validation stricte.
+- **Sécurité :** la règle RG1 est imposée côté serveur quels que soient les paramètres envoyés. La liste de l'équipe ne renvoie ni email ni mot de passe. La recherche traite la saisie comme du texte, sans expression régulière.
+- **Traçabilité :** chaque PR décrit ses tests et ses limites, et le dossier technique documente chaque route.
+
+**Limites et points de vigilance**
+
+- L'IA ne peut pas **exécuter la CI sur GitHub** avant l'ouverture d'une PR : le workflow a été rejoué en local, mais sa validation finale se fait dans l'onglet _Checks_ de la PR.
+- Les dépendances **vieillissent entre deux sprints** : `npm audit` a signalé de nouvelles failles sur des dépendances de Socket.io, absentes au Sprint 2. Le contrôle est donc refait à chaque audit.
+- Deux personnes qui ajoutent chacune un dossier à la collection Postman créent un conflit sur les fichiers générés : on garde les deux dossiers et on **régénère** la collection, plutôt que de corriger le JSON à la main.
+
+### Bonnes pratiques retenues pour la suite
+
+1. Fixer au sprint planning les **contrats d'API** entre les éléments menés en parallèle.
+2. Tester le code transmis au coéquipier **avant** de le lui envoyer.
+3. Vérifier chaque écran **à plusieurs largeurs** (bureau 1366 px et mobile), pas seulement par rôle.
+4. Lancer `npm audit` à chaque audit de fin de sprint.

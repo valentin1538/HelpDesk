@@ -1,7 +1,7 @@
 import { ArrowRight } from 'lucide-react';
-import { PRIORITY_LABELS } from '../../constants/labels.js';
 import { formatDateTime, formatRelative, fullName } from '../../utils/format.js';
 import Avatar from '../ui/Avatar.jsx';
+import PriorityBadge from './PriorityBadge.jsx';
 import StatusBadge from './StatusBadge.jsx';
 
 /** Phrase lisible pour une entrée d'historique (RG5). */
@@ -25,7 +25,12 @@ function describe(entry, people) {
     case 'priority_changed':
       return (
         <>
-          {by} a changé la priorité : {PRIORITY_LABELS[entry.from]} → {PRIORITY_LABELS[entry.to]}
+          {by} a changé la priorité
+          <span className="history-change">
+            <PriorityBadge priority={entry.from} />
+            <ArrowRight size={14} aria-label="vers" />
+            <PriorityBadge priority={entry.to} />
+          </span>
         </>
       );
     case 'assigned':
