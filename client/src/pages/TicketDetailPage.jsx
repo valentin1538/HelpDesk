@@ -17,6 +17,7 @@ import PageHeader from '../components/ui/PageHeader.jsx';
 import { CATEGORY_LABELS, ROLE_LABELS, STATUS_LABELS } from '../constants/labels.js';
 import { availableActions, isStaff } from '../constants/workflow.js';
 import { useAuth } from '../hooks/useAuth.js';
+import { useSocketEvent, useTicketRoom } from '../hooks/useSocket.js';
 import { useStaff } from '../hooks/useStaff.js';
 import { formatDateTime, formatRelative, fullName } from '../utils/format.js';
 
@@ -85,6 +86,22 @@ export default function TicketDetailPage() {
       setLoadError(err);
     }
   }, [id]);
+
+  // US07 — le ticket ouvert se met à jour en direct (statut, assignation, priorité, historique).
+  // Après une reconnexion, on recharge ticket et discussion pour rattraper ce qui a été manqué.
+  const [syncKey, setSyncKey] = useState(0);
+  useTicketRoom(id, () => {
+    load();
+    setSyncKey((k) => k + 1);
+  });
+  useSocketEvent('ticket:updated', (payload) => {
+    if (payload.ticket._id !== id) return;
+    setData((current) => ({
+      ticket: payload.ticket,
+      people: { ...current?.people, ...payload.people },
+    }));
+    if (isAdmin) reloadStaff(); // la charge de chaque membre du support a pu changer
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -185,7 +202,7 @@ export default function TicketDetailPage() {
           </Card>
 
           <Card title="Discussion">
-            <CommentThread key={ticket._id} ticket={ticket} />
+            <CommentThread key={`${ticket._id}#${syncKey}`} ticket={ticket} />
           </Card>
 
           <Card title="Historique">

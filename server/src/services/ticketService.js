@@ -1,5 +1,6 @@
-import { Ticket, User } from '../models/index.js';
-import { findTicketForUser, isStaff, populateTicket } from './ticketAccess.js';
+import { Ticket } from '../models/index.js';
+import { emitTicketCreated } from '../socket/emitters.js';
+import { findTicketForUser, isStaff, populateTicket, withPeople } from './ticketAccess.js';
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
@@ -128,32 +129,15 @@ export async function createTicket({ title, description, category, priority }, a
     ...(priority && { priority }), // absente → « medium » par défaut (schéma)
     createdBy: author._id,
   });
-  return populateTicket(ticket);
+  await populateTicket(ticket);
+  emitTicketCreated(ticket); // US08 — la file du support se met à jour en direct
+  return ticket;
 }
 
 /**
  * US05 — Détail d'un ticket (RG1 : un utilisateur ne voit que les siens, 404 sinon).
- * Renvoie aussi `people` : nom des personnes citées dans l'historique d'assignation
- * (les champs from / to n'y sont que des identifiants), pour un historique lisible côté client.
+ * Renvoie aussi `people` : nom des personnes citées dans l'historique (cf. withPeople).
  */
 export async function getTicket(ticketId, user) {
-  const ticket = await populateTicket(await findTicketForUser(ticketId, user));
-
-  const ids = new Set();
-  for (const entry of ticket.history) {
-    if (entry.action !== 'assigned') continue;
-    if (entry.from) ids.add(entry.from);
-    if (entry.to) ids.add(entry.to);
-  }
-  const users = ids.size
-    ? await User.find({ _id: { $in: [...ids] } }).select('firstName lastName role')
-    : [];
-  const people = Object.fromEntries(
-    users.map((u) => [
-      String(u._id),
-      { firstName: u.firstName, lastName: u.lastName, role: u.role },
-    ]),
-  );
-
-  return { ticket, people };
+  return withPeople(await populateTicket(await findTicketForUser(ticketId, user)));
 }

@@ -245,15 +245,19 @@ Edoardo prend deux éléments **non bloquants**, sur lesquels personne n'attend 
 
 ## Sprint 4 — Temps réel & statistiques
 
-**Objectif :** la valeur ajoutée « différenciante ».
+**Objectif :** livrer les deux exigences techniques encore manquantes de l'énoncé — au moins une fonctionnalité temps réel (Socket.io) et l'exploitation statistique (Aggregation Pipeline).
 
-| Valentin — `server/`                                                                  | Edoardo — `client/`                                                    |
-| ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Serveur Socket.io, auth JWT au handshake, rooms (`user:<id>`, `ticket:<id>`, `staff`) | `SocketContext` (connexion avec le token), join/leave des rooms ticket |
-| Émission `ticket:created`, `ticket:updated`, `comment:created`, `notification:new`    | US07 mise à jour live du détail ticket, US08 toast + file live         |
-| US15 modèle + routes notifications                                                    | US15 centre de notifications (badge non lues)                          |
-| US10 endpoints `/stats/*` (Aggregation Pipeline)                                      | US10 dashboard (Recharts)                                              |
-| COULD si avance : US18 SLA                                                            | COULD si avance : US16 « en train d'écrire »                           |
+**Ajustement de l'équipe (08/12) :** US14 et TECH-17 (Sprint 3) prennent plus de temps que prévu ; Edoardo les termine et Valentin reprend l'ensemble du Sprint 4, serveur et client, pour ne pas retarder le chemin critique.
+
+| Élément        | Contenu                                                                                                    | Responsable |
+| -------------- | ---------------------------------------------------------------------------------------------------------- | ----------- |
+| US07           | Serveur Socket.io (JWT au handshake, rooms), détail du ticket mis à jour en direct, commentaires en direct | Valentin    |
+| US08           | Nouveau ticket : toast pour le support, file et « Mes tickets » rafraîchies en direct                      | Valentin    |
+| US15           | Notifications persistées + `notification:new`, centre de notifications (badge non lues)                    | Valentin    |
+| US10           | Endpoints `/stats/*` (Aggregation Pipeline) et tableau de bord admin                                       | Valentin    |
+| US14 / TECH-17 | Fin du Sprint 3 (gestion des comptes, intégration continue)                                                | Edoardo     |
+
+**Différenciation retenue :** US22 — détection d'incident de masse en temps réel (cf. [cadrage](01-dossier-cadrage.md)), planifiée au Sprint 5 une fois le MVP complet. Les rooms et événements du Sprint 4 sont conçus pour l'accueillir (bandeau diffusé à tous, regroupement poussé à la room `staff`).
 
 ## Sprint 5 — Qualité, docs & soutenance
 

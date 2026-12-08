@@ -9,6 +9,7 @@ import EmptyState from '../ui/EmptyState.jsx';
 import { ROLE_LABELS } from '../../constants/labels.js';
 import { isStaff } from '../../constants/workflow.js';
 import { useAuth } from '../../hooks/useAuth.js';
+import { useSocketEvent } from '../../hooks/useSocket.js';
 import { formatDateTime, formatRelative, fullName } from '../../utils/format.js';
 
 const MAX_LENGTH = 5000;
@@ -64,6 +65,19 @@ export default function CommentThread({ ticket }) {
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Ajoute un message s'il n'est pas déjà affiché : le sien arrive deux fois (réponse du POST + diffusion)
+  const append = (comment) =>
+    setComments((current) =>
+      current.some((c) => c._id === comment._id) ? current : [...current, comment],
+    );
+
+  // US07 — messages des autres participants en direct (le serveur n'envoie les notes internes
+  // qu'au support : RG6).
+  useSocketEvent('comment:created', ({ comment }) => {
+    if (comment.ticket !== ticket._id) return;
+    append(comment);
+  });
+
   // Le composant est monté par ticket (`key` côté page) : `loading` démarre à true, rien à réarmer.
   useEffect(() => {
     let cancelled = false;
@@ -112,7 +126,7 @@ export default function CommentThread({ ticket }) {
     setError(null);
     try {
       const comment = await addComment(ticket._id, { content, isInternal: internal });
-      setComments((current) => [...current, comment]);
+      append(comment);
       setContent('');
       setInternal(false);
     } catch (err) {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../hooks/useAuth.js';
+import LiveTicketAlerts from './layout/LiveTicketAlerts.jsx';
 import Sidebar from './layout/Sidebar.jsx';
 import Topbar from './layout/Topbar.jsx';
 
@@ -39,6 +40,7 @@ export default function Layout() {
         aria-hidden="true"
       />
 
+      <LiveTicketAlerts />
       <div className="main-area">
         <Topbar menuOpen={menuOpen} onOpenMenu={() => setMenuOpen(true)} />
         <main id="contenu" className="content" tabIndex={-1}>

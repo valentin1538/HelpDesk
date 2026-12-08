@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { listTickets } from '../api/tickets.js';
+import { useSocketEvent } from './useSocket.js';
+
+// Délai de regroupement des rafraîchissements temps réel (plusieurs changements → une requête)
+const LIVE_REFRESH_DELAY = 400;
 
 // Filtres conservés dans l'URL : la vue survit au rechargement et au retour depuis le détail d'un ticket
 const FILTER_KEYS = ['tab', 'priority', 'category', 'assignee', 'q', 'page'];
@@ -35,16 +39,31 @@ export function useTicketList({ tabs, defaultTab, base = {} }) {
   const [state, setState] = useState({ key: null, data: null, error: null });
   const loading = state.key !== requestKey;
 
+  // US07 / US08 — rafraîchissement temps réel : `liveKey` relance la requête SANS passer en
+  // « chargement » (pas de liste grisée), et un échec garde la liste affichée.
+  const [liveKey, setLiveKey] = useState(0);
+  const liveTimer = useRef(null);
+  const scheduleLiveRefresh = () => {
+    clearTimeout(liveTimer.current);
+    liveTimer.current = setTimeout(() => setLiveKey((k) => k + 1), LIVE_REFRESH_DELAY);
+  };
+  useEffect(() => () => clearTimeout(liveTimer.current), []);
+  useSocketEvent('ticket:changed', scheduleLiveRefresh);
+
   useEffect(() => {
     let cancelled = false;
     const key = `${apiQuery}#${reloadKey}`;
     listTickets(JSON.parse(apiQuery))
       .then((data) => !cancelled && setState({ key, data, error: null }))
-      .catch((error) => !cancelled && setState((c) => ({ ...c, key, error })));
+      .catch(
+        (error) =>
+          !cancelled &&
+          setState((c) => ({ ...c, key, error: c.data && c.key === key ? null : error })),
+      );
     return () => {
       cancelled = true;
     };
-  }, [apiQuery, reloadKey]);
+  }, [apiQuery, reloadKey, liveKey]);
 
   /** Modifie un ou plusieurs filtres ; on revient toujours à la page 1 (sauf changement de page). */
   const update = useCallback(
