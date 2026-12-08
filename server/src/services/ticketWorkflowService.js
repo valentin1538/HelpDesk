@@ -1,6 +1,7 @@
-import { Notification, STAFF_ROLES, STATUS_TRANSITIONS, User } from '../models/index.js';
+import { STAFF_ROLES, STATUS_TRANSITIONS, User } from '../models/index.js';
 import { AppError } from '../utils/AppError.js';
 import { emitTicketUpdated } from '../socket/emitters.js';
+import { notifyAssigned, notifyStatusChanged } from './notificationService.js';
 import { findTicketForUser, isStaff, populateTicket, withPeople } from './ticketAccess.js';
 
 /**
@@ -70,7 +71,9 @@ export async function changeStatus(ticketId, newStatus, actor) {
   if (from === 'resolved' && newStatus === 'in_progress') ticket.resolvedAt = null; // réouverture
   if (newStatus === 'closed') ticket.closedAt = now;
 
-  return saveAndBroadcast(ticket);
+  await saveAndBroadcast(ticket);
+  await notifyStatusChanged(ticket, actor); // F10 — demandeur et assigné prévenus
+  return ticket;
 }
 
 /**
@@ -125,26 +128,8 @@ export async function assignTicket(ticketId, assigneeId, actor) {
   if (targetId && !ticket.firstResponseAt) ticket.firstResponseAt = now;
 
   await saveAndBroadcast(ticket);
-  if (targetId && targetId !== String(actor._id)) await notifyAssignee(ticket, targetId, actor);
+  if (targetId && targetId !== String(actor._id)) await notifyAssigned(ticket, targetId, actor);
   return ticket;
-}
-
-/**
- * US11 — Notification enregistrée pour le technicien assigné (affichée par US15).
- * L'assignation est déjà enregistrée : un échec ici est journalisé sans faire échouer la requête.
- */
-async function notifyAssignee(ticket, recipientId, actor) {
-  try {
-    await Notification.create({
-      recipient: recipientId,
-      type: 'ticket_assigned',
-      ticket: ticket._id,
-      // titre ≤ 120 caractères : le message reste sous la limite de 300 du schéma
-      message: `${actor.firstName} vous a assigné ${ticket.reference} « ${ticket.title} »`,
-    });
-  } catch (err) {
-    console.error('Notification d’assignation non enregistrée :', err.message);
-  }
 }
 
 /**

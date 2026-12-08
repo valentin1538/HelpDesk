@@ -404,7 +404,8 @@ erDiagram
 | tickets       | `{ status: 1, priorityRank: -1, createdAt: 1 }` | file technicien : filtrée par statut, la plus urgente puis la plus ancienne d'abord |
 | tickets       | `{ assignedTo: 1, status: 1 }`                  | « mes tickets assignés », charge par technicien                                     |
 | comments      | `{ ticket: 1, createdAt: 1 }`                   | fil du ticket                                                                       |
-| notifications | `{ recipient: 1, read: 1, createdAt: -1 }`      | centre de notifications                                                             |
+| notifications | `{ recipient: 1, read: 1, createdAt: -1 }`      | onglet « Non lues » et compteur du badge (US15)                                     |
+| notifications | `{ recipient: 1, createdAt: -1 }`               | onglet « Toutes » : sans filtre sur `read`, l'index précédent ne couvre plus le tri |
 
 ### 3.9 Implémentation Mongoose
 
@@ -603,7 +604,7 @@ stateDiagram-v2
 
 - **Route propre à US11**, distincte de `/users` (US14, gestion des comptes, admin seul) : le sélecteur d'assignation et le filtre de la file n'ont besoin que de l'équipe, pas des comptes. Un collaborateur reçoit `403`.
 - `activeTickets` : nombre de tickets à traiter (ouverts, en cours, en attente) assignés au membre, calculé par une agrégation — l'admin voit la charge de chacun avant d'assigner (« Karim Benali (3 en charge) »). Ni email ni mot de passe renvoyés.
-- **Assignation par l'admin** : `PATCH /tickets/:id/assign` (US05) — règles inchangées (membre actif du support, ticket non fermé, historisé). Nouveauté US11 : le membre à qui **un autre** assigne le ticket reçoit une notification `ticket_assigned` (« Nathalie vous a assigné HD-0016 « … » ») ; pas de notification quand on se l'assigne soi-même, ni quand l'assigné ne change pas. Elle sera affichée par le centre de notifications (US15). Si son enregistrement échoue, l'assignation (déjà enregistrée) reste valide et l'erreur est journalisée.
+- **Assignation par l'admin** : `PATCH /tickets/:id/assign` (US05) — règles inchangées (membre actif du support, ticket non fermé, historisé). Nouveauté US11 : le membre à qui **un autre** assigne le ticket reçoit une notification `ticket_assigned` (« Nathalie vous a assigné HD-0016 « … » ») ; pas de notification quand on se l'assigne soi-même, ni quand l'assigné ne change pas. Elle est affichée par le centre de notifications (US15). Si son enregistrement échoue, l'assignation (déjà enregistrée) reste valide et l'erreur est journalisée.
 - **Côté client** : sélecteur « Assigné à » dans le panneau Gestion (admin, ticket non fermé) ; filtre « Équipe support » dans la file (US04).
 
 ### Utilisateurs (admin)
@@ -613,13 +614,27 @@ stateDiagram-v2
 | GET     | `/users`     | admin | Liste                |
 | PATCH   | `/users/:id` | admin | `{ role, isActive }` |
 
-### Notifications
+### Notifications (US15)
 
-| Méthode | Route                     | Accès        | Description                   |
-| ------- | ------------------------- | ------------ | ----------------------------- |
-| GET     | `/notifications`          | connecté     | Les miennes, non lues d'abord |
-| PATCH   | `/notifications/:id/read` | destinataire | Marquer lue                   |
-| PATCH   | `/notifications/read-all` | connecté     | Tout marquer lu               |
+| Méthode | Route                     | Accès        | Description                                                                                                                          |
+| ------- | ------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| GET     | `/notifications`          | connecté     | Les miennes, plus récentes d'abord. `?status=unread` ou `all`, `page`, `limit` (≤ 50) → `{ notifications, pagination, unreadCount }` |
+| PATCH   | `/notifications/:id/read` | destinataire | Marquer lue → `{ notification, unreadCount }` ; 404 si elle appartient à un autre                                                    |
+| PATCH   | `/notifications/read-all` | connecté     | Tout marquer lu → `{ updated, unreadCount: 0 }`                                                                                      |
+
+**Qui est notifié (F10)** — on ne se notifie jamais soi-même :
+
+| Événement métier                | Type              | Destinataires                                    |
+| ------------------------------- | ----------------- | ------------------------------------------------ |
+| Nouveau ticket                  | `ticket_created`  | tout le support actif                            |
+| Assignation par un autre (US11) | `ticket_assigned` | le membre du support assigné                     |
+| Changement de statut            | `status_changed`  | le demandeur et l'assigné                        |
+| Message public                  | `new_comment`     | le demandeur et l'assigné                        |
+| Note interne                    | `new_comment`     | l'assigné uniquement — jamais le demandeur (RG6) |
+
+Chaque notification est **persistée** (consultable après coup, compteur exact) puis **poussée** en temps réel (`notification:new`, room `user:<id>`). Marquer lue diffuse `notification:read` : le badge se synchronise entre les onglets de l'utilisateur. L'action métier étant déjà enregistrée, un échec de notification est journalisé sans faire échouer la requête.
+
+Côté client : cloche dans la barre supérieure (badge des non lues), panneau avec onglets Toutes / Non lues, « Tout marquer comme lu », pagination ; un clic ouvre le ticket et marque la notification lue ; un toast annonce chaque nouvelle notification, sauf celles du ticket déjà ouvert (mis à jour en direct, US07).
 
 ### Statistiques (admin)
 
@@ -671,19 +686,20 @@ Socket.io partage le serveur HTTP de l'API (même port ; en développement, Vite
 
 **Rooms d'un ticket :** `ticket:join` (avec accusé de réception `{ ok }`) recharge le compte puis applique RG1 via `findTicketForUser` : un collaborateur ne peut écouter que ses tickets (`NOT_FOUND` sinon). Le support rejoint en plus `ticket:<id>:staff`, seule room qui reçoit les notes internes (RG6).
 
-| Sens  | Événement          | Payload                  | Room cible                                            | Déclencheur                                     |
-| ----- | ------------------ | ------------------------ | ----------------------------------------------------- | ----------------------------------------------- |
-| C → S | `ticket:join`      | `ticketId`, ack `{ ok }` | —                                                     | Ouverture du détail (droits vérifiés)           |
-| C → S | `ticket:leave`     | `ticketId`               | —                                                     | Sortie du détail                                |
-| S → C | `ticket:created`   | `{ ticket }` (résumé)    | `staff`                                               | POST /tickets — toast « Nouveau ticket » (US08) |
-| S → C | `ticket:changed`   | `{ ticketId }`           | `staff` + `user:<demandeur>`                          | création, statut, priorité, assignation         |
-| S → C | `ticket:updated`   | `{ ticket, people }`     | `ticket:<id>`                                         | statut, priorité, assignation (US07)            |
-| S → C | `comment:created`  | `{ comment }`            | `ticket:<id>`, ou `ticket:<id>:staff` si note interne | POST comment (US07)                             |
-| S → C | `notification:new` | `{ notification }`       | `user:<id>`                                           | notification enregistrée (US15)                 |
+| Sens  | Événement           | Payload                           | Room cible                                            | Déclencheur                                                         |
+| ----- | ------------------- | --------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
+| C → S | `ticket:join`       | `ticketId`, ack `{ ok }`          | —                                                     | Ouverture du détail (droits vérifiés)                               |
+| C → S | `ticket:leave`      | `ticketId`                        | —                                                     | Sortie du détail                                                    |
+| S → C | `ticket:created`    | `{ ticket }` (résumé)             | `staff`                                               | POST /tickets — toast « Nouveau ticket » (US08)                     |
+| S → C | `ticket:changed`    | `{ ticketId }`                    | `staff` + `user:<demandeur>`                          | création, statut, priorité, assignation                             |
+| S → C | `ticket:updated`    | `{ ticket, people }`              | `ticket:<id>`                                         | statut, priorité, assignation (US07)                                |
+| S → C | `comment:created`   | `{ comment }`                     | `ticket:<id>`, ou `ticket:<id>:staff` si note interne | POST comment (US07)                                                 |
+| S → C | `notification:new`  | `{ notification }`                | `user:<id>`                                           | notification enregistrée (US15)                                     |
+| S → C | `notification:read` | `{ notificationId, unreadCount }` | `user:<id>`                                           | notification(s) marquée(s) lue(s) — badge synchronisé entre onglets |
 
 `ticket:changed` ne transporte qu'un identifiant : les listes sont paginées, filtrées et triées côté serveur, le client les recharge donc (regroupement sur 400 ms, sans état « chargement »). Le détail, lui, reçoit le ticket complet avec le même format que `GET /api/tickets/:id`.
 
-**Tests :** `npm run test:realtime` (script `server/scripts/realtime-check.mjs`) — 17 contrôles sur une base de démonstration : handshake refusé sans token, rooms et RG1, RG6, chaque événement reçu par les bonnes personnes et seulement elles.
+**Tests :** `npm run test:realtime` (script `server/scripts/realtime-check.mjs`) — 23 contrôles sur une base de démonstration : handshake refusé sans token, rooms et RG1, RG6, chaque événement (dont les notifications) reçu par les bonnes personnes et seulement elles.
 
 ## 6. Exploitation statistique (Aggregation Pipeline)
 

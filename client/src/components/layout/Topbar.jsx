@@ -3,8 +3,9 @@ import { Link } from 'react-router';
 import { useAuth } from '../../hooks/useAuth.js';
 import Logo from '../brand/Logo.jsx';
 import Button from '../ui/Button.jsx';
+import NotificationBell from './NotificationBell.jsx';
 
-/** Barre supérieure : menu (mobile), recherche (US20, à venir), action principale « Créer ». */
+/** Barre supérieure : menu (mobile), recherche (US20, à venir), notifications (US15), action « Créer ». */
 export default function Topbar({ onOpenMenu, menuOpen }) {
   const { status } = useAuth();
 
@@ -40,9 +41,12 @@ export default function Topbar({ onOpenMenu, menuOpen }) {
             Se connecter
           </Button>
         ) : (
-          <Button as={Link} to="/tickets/new" size="sm" icon={Plus}>
-            Créer un ticket
-          </Button>
+          <>
+            {status === 'authenticated' && <NotificationBell />}
+            <Button as={Link} to="/tickets/new" size="sm" icon={Plus}>
+              Créer un ticket
+            </Button>
+          </>
         )}
       </div>
     </header>

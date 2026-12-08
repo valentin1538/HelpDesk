@@ -3064,6 +3064,439 @@
           ]
         }
       ]
+    },
+    {
+      "name": "10 — Notifications (US15)",
+      "description": "Centre de notifications : chacun ne voit que les siennes. Le demandeur a été notifié des changements de statut (dossier 03) et d’une réponse du support, jamais de la note interne du dossier 04 (RG6) ; le support a été notifié des nouveaux tickets.",
+      "item": [
+        {
+          "name": "Liste — sans token → 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications"]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 UNAUTHORIZED', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filtre invalide → 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications?status=archived",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications?status=archived"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});",
+                  "pm.test('Détail sur status', () => pm.expect(pm.response.json().error.details).to.have.property('status'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Support — réponse publique au demandeur",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{commentTicketId}}/comments",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{commentTicketId}}", "comments"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Le remplacement est prévu cet après-midi.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Déclenche une notification « new_comment » pour le demandeur."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('201', () => pm.response.to.have.status(201));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Demandeur — ses notifications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications?limit=50",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications?limit=50"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { notifications, pagination, unreadCount } = pm.response.json();",
+                  "pm.test('200 + liste paginée et compteur de non lues', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(notifications).to.be.an('array').that.is.not.empty;",
+                  "  pm.expect(pagination.total).to.be.at.least(notifications.length);",
+                  "  pm.expect(unreadCount).to.be.above(0);",
+                  "});",
+                  "pm.test('Uniquement les siennes', () => {",
+                  "  notifications.forEach((n) => pm.expect(n.recipient).to.eql(pm.collectionVariables.get('userId')));",
+                  "});",
+                  "pm.test('Plus récentes en premier', () => {",
+                  "  const dates = notifications.map((n) => Date.parse(n.createdAt));",
+                  "  pm.expect(dates).to.eql([...dates].sort((a, b) => b - a));",
+                  "});",
+                  "pm.test('Changement de statut et réponse du support reçus', () => {",
+                  "  const types = notifications.map((n) => n.type);",
+                  "  pm.expect(types).to.include('status_changed');",
+                  "  pm.expect(types).to.include('new_comment');",
+                  "});",
+                  "pm.test('RG6 — aucune notification de note interne', () => {",
+                  "  notifications.forEach((n) => pm.expect(n.message).to.not.include('note interne'));",
+                  "});",
+                  "const unread = notifications.find((n) => !n.read);",
+                  "pm.collectionVariables.set('notificationId', unread._id);",
+                  "pm.collectionVariables.set('unreadCount', unreadCount);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Demandeur — non lues uniquement",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications?status=unread",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications?status=unread"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + toutes non lues', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.response.json().notifications.forEach((n) => pm.expect(n.read).to.eql(false));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Support — notifié des nouveaux tickets",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications?limit=50",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications?limit=50"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + notification « ticket_created » du ticket déclaré', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const created = pm.response.json().notifications.filter((n) => n.type === 'ticket_created');",
+                  "  pm.expect(created.map((n) => n.ticket)).to.include(pm.collectionVariables.get('commentTicketId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Marquer lue — notification d’un autre → 404",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/{{notificationId}}/read",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications", "{{notificationId}}", "read"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "On ne révèle pas l’existence de la notification d’un autre utilisateur."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Marquer lue — identifiant invalide → 400",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/pas-un-id/read",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications", "pas-un-id", "read"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Marquer lue",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/{{notificationId}}/read",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications", "{{notificationId}}", "read"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { notification, unreadCount } = pm.response.json();",
+                  "pm.test('200 + lue, compteur décrémenté', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(notification.read).to.eql(true);",
+                  "  pm.expect(unreadCount).to.eql(Number(pm.collectionVariables.get('unreadCount')) - 1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tout marquer comme lu",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/read-all",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications", "read-all"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + plus aucune non lue', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().unreadCount).to.eql(0);",
+                  "  pm.expect(pm.response.json().updated).to.eql(Number(pm.collectionVariables.get('unreadCount')) - 1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Non lues — liste vide",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications?status=unread",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications?status=unread"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + vide', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().notifications).to.be.empty;",
+                  "  pm.expect(pm.response.json().unreadCount).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }
