@@ -495,6 +495,140 @@ pm.test('Erreur sur isInternal', () => pm.expect(pm.response.json().error.detail
         }),
       ],
     },
+    {
+      name: '05 — Utilisateurs (US14)',
+      description:
+        "Gestion des comptes par l'administrateur. Travaille sur le compte créé au dossier 01 (jamais sur les comptes de démo) et le remet dans son état d'origine.",
+      item: [
+        req('Liste — sans token → 401', {
+          path: '/users',
+          tests: expectError(401, 'UNAUTHORIZED'),
+        }),
+        req('Liste — collaborateur → 403', {
+          path: '/users',
+          auth: 'userToken',
+          tests: expectError(403, 'FORBIDDEN'),
+        }),
+        req('Liste — technicien → 403', {
+          path: '/users',
+          auth: 'techToken',
+          tests: expectError(403, 'FORBIDDEN'),
+        }),
+        req('Liste — admin', {
+          path: '/users?limit=5',
+          auth: 'adminToken',
+          tests: `const { users, pagination } = pm.response.json();
+pm.test('200 + liste paginée', () => {
+  pm.response.to.have.status(200);
+  pm.expect(users).to.be.an('array').that.is.not.empty;
+  pm.expect(users.length).to.be.at.most(5);
+  pm.expect(pagination.limit).to.eql(5);
+  pm.expect(pagination.total).to.be.at.least(users.length);
+});
+pm.test('Aucun mot de passe renvoyé', () => pm.expect(users.every((u) => !('password' in u))).to.eql(true));`,
+        }),
+        req('Recherche par email', {
+          path: '/users?q={{userEmail}}',
+          auth: 'adminToken',
+          tests: `const { users } = pm.response.json();
+pm.test('200 + le compte créé au dossier 01', () => {
+  pm.response.to.have.status(200);
+  pm.expect(users.map((u) => u._id)).to.include(pm.collectionVariables.get('userId'));
+});`,
+        }),
+        req('Filtre rôle technicien', {
+          path: '/users?role=technician',
+          auth: 'adminToken',
+          tests: `pm.test('200 + uniquement des techniciens', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().users.every((u) => u.role === 'technician')).to.eql(true);
+});`,
+        }),
+        req('Filtres invalides → 400', {
+          path: '/users?role=boss&status=x',
+          auth: 'adminToken',
+          tests: `${expectError(400, 'VALIDATION_ERROR')}
+pm.test('Détail sur role et status', () => {
+  pm.expect(pm.response.json().error.details).to.have.property('role');
+  pm.expect(pm.response.json().error.details).to.have.property('status');
+});`,
+        }),
+        req('Promouvoir technicien', {
+          method: 'PATCH',
+          path: '/users/{{userId}}',
+          auth: 'adminToken',
+          body: { role: 'technician' },
+          tests: `pm.test('200 + rôle technicien', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().user.role).to.eql('technician');
+});`,
+        }),
+        req('Désactiver le compte (RG8)', {
+          method: 'PATCH',
+          path: '/users/{{userId}}',
+          auth: 'adminToken',
+          body: { isActive: false },
+          tests: `pm.test('200 + isActive = false', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().user.isActive).to.eql(false);
+});`,
+        }),
+        req('Compte désactivé → connexion refusée', {
+          method: 'POST',
+          path: '/auth/login',
+          body: { email: '{{userEmail}}', password: 'Secret123' },
+          tests: `pm.test('403', () => pm.response.to.have.status(403));`,
+        }),
+        req('Réactiver et remettre collaborateur', {
+          method: 'PATCH',
+          path: '/users/{{userId}}',
+          auth: 'adminToken',
+          body: { isActive: true, role: 'user' },
+          tests: `const { user } = pm.response.json();
+pm.test('200 + compte actif, rôle user', () => {
+  pm.response.to.have.status(200);
+  pm.expect(user.isActive).to.eql(true);
+  pm.expect(user.role).to.eql('user');
+});`,
+        }),
+        req('Corps vide → 400', {
+          method: 'PATCH',
+          path: '/users/{{userId}}',
+          auth: 'adminToken',
+          body: {},
+          tests: expectError(400, 'VALIDATION_ERROR'),
+        }),
+        req('isActive en chaîne "false" → 400', {
+          method: 'PATCH',
+          path: '/users/{{userId}}',
+          auth: 'adminToken',
+          body: { isActive: 'false' },
+          tests: `${expectError(400, 'VALIDATION_ERROR')}
+pm.test('Erreur sur isActive', () => pm.expect(pm.response.json().error.details).to.have.property('isActive'));`,
+        }),
+        req('Compte inexistant → 404', {
+          method: 'PATCH',
+          path: '/users/000000000000000000000000',
+          auth: 'adminToken',
+          body: { role: 'user' },
+          tests: expectError(404, 'NOT_FOUND'),
+        }),
+        req('Admin qui se rétrograde → 409', {
+          method: 'PATCH',
+          path: '/users/{{adminId}}',
+          auth: 'adminToken',
+          body: { role: 'user' },
+          tests: expectError(409, 'SELF_LOCKOUT'),
+        }),
+        req('Admin qui se désactive → 409', {
+          method: 'PATCH',
+          path: '/users/{{adminId}}',
+          auth: 'adminToken',
+          body: { isActive: false },
+          tests: expectError(409, 'SELF_LOCKOUT'),
+        }),
+      ],
+    },
   ],
 };
 
