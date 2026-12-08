@@ -9,6 +9,7 @@ import Button from '../components/ui/Button.jsx';
 import Card from '../components/ui/Card.jsx';
 import PageHeader from '../components/ui/PageHeader.jsx';
 import Pagination from '../components/ui/Pagination.jsx';
+import { useStaff } from '../hooks/useStaff.js';
 import { useTicketList } from '../hooks/useTicketList.js';
 
 const ACTIVE = ['open', 'in_progress', 'waiting_user'];
@@ -31,6 +32,7 @@ export default function TechQueuePage() {
   const list = useTicketList({ tabs: TABS, defaultTab: 'active', base: BASE });
   const { data, error, loading, tab, tabCounts, filters, hasFilters, update, clearFilters } = list;
   const counts = data?.counts;
+  const [staff] = useStaff(); // filtre « assigné à » un membre précis (US11)
 
   const [pending, setPending] = useState(null); // id du ticket en cours de prise en charge
   const [notice, setNotice] = useState(null); // { tone: 'success' | 'error', text, ticket? }
@@ -93,7 +95,7 @@ export default function TechQueuePage() {
           counts={tabCounts}
           onChange={(key) => update({ tab: key })}
         />
-        <TicketFilters list={list} showAssignee />
+        <TicketFilters list={list} showAssignee staff={staff} />
 
         {notice && (
           <p

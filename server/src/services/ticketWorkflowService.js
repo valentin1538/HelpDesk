@@ -1,4 +1,4 @@
-import { STAFF_ROLES, STATUS_TRANSITIONS, User } from '../models/index.js';
+import { Notification, STAFF_ROLES, STATUS_TRANSITIONS, User } from '../models/index.js';
 import { AppError } from '../utils/AppError.js';
 import { findTicketForUser, isStaff, populateTicket } from './ticketAccess.js';
 
@@ -66,6 +66,7 @@ export async function changeStatus(ticketId, newStatus, actor) {
  *  - un technicien ne peut s'assigner qu'à lui-même (« prendre en charge »)
  *  - un administrateur peut assigner à n'importe quel membre actif du support, ou désassigner (null)
  *  - un ticket fermé ne peut plus être réassigné
+ *  - US11 : le membre du support à qui un autre assigne le ticket reçoit une notification « ticket_assigned »
  * @param assigneeId  ObjectId, 'me' ou null
  */
 export async function assignTicket(ticketId, assigneeId, actor) {
@@ -112,5 +113,24 @@ export async function assignTicket(ticketId, assigneeId, actor) {
   if (targetId && !ticket.firstResponseAt) ticket.firstResponseAt = now;
 
   await ticket.save();
+  if (targetId && targetId !== String(actor._id)) await notifyAssignee(ticket, targetId, actor);
   return populateTicket(ticket);
+}
+
+/**
+ * US11 — Notification enregistrée pour le technicien assigné (affichée par US15).
+ * L'assignation est déjà enregistrée : un échec ici est journalisé sans faire échouer la requête.
+ */
+async function notifyAssignee(ticket, recipientId, actor) {
+  try {
+    await Notification.create({
+      recipient: recipientId,
+      type: 'ticket_assigned',
+      ticket: ticket._id,
+      // titre ≤ 120 caractères : le message reste sous la limite de 300 du schéma
+      message: `${actor.firstName} vous a assigné ${ticket.reference} « ${ticket.title} »`,
+    });
+  } catch (err) {
+    console.error('Notification d’assignation non enregistrée :', err.message);
+  }
 }

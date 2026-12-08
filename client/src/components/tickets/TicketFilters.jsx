@@ -1,5 +1,6 @@
 import { Search, X } from 'lucide-react';
 import { CATEGORY_LABELS, PRIORITY_LABELS } from '../../constants/labels.js';
+import { fullName } from '../../utils/format.js';
 import Button from '../ui/Button.jsx';
 
 const ASSIGNEE_OPTIONS = [
@@ -10,10 +11,10 @@ const ASSIGNEE_OPTIONS = [
 
 /**
  * Barre de filtres d'une liste de tickets : recherche (référence ou titre), catégorie, priorité,
- * et assigné pour la file du support (`showAssignee`).
+ * et assigné pour la file du support (`showAssignee`), avec chaque membre de l'équipe (`staff`, US11).
  * `list` : objet renvoyé par useTicketList.
  */
-export default function TicketFilters({ list, showAssignee = false }) {
+export default function TicketFilters({ list, showAssignee = false, staff = [] }) {
   const { filters, search, setSearch, update, hasFilters, clearFilters } = list;
   const select = (name) => (event) => update({ [name]: event.target.value });
 
@@ -75,6 +76,15 @@ export default function TicketFilters({ list, showAssignee = false }) {
                 {label}
               </option>
             ))}
+            {staff.length > 0 && (
+              <optgroup label="Équipe support">
+                {staff.map((member) => (
+                  <option key={member._id} value={member._id}>
+                    {fullName(member)}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </label>
       )}
