@@ -1,5 +1,6 @@
 import { Ticket } from '../models/index.js';
 import { emitTicketCreated } from '../socket/emitters.js';
+import { notifyTicketCreated } from './notificationService.js';
 import { findTicketForUser, isStaff, populateTicket, withPeople } from './ticketAccess.js';
 
 const DEFAULT_LIMIT = 20;
@@ -131,6 +132,7 @@ export async function createTicket({ title, description, category, priority }, a
   });
   await populateTicket(ticket);
   emitTicketCreated(ticket); // US08 — la file du support se met à jour en direct
+  await notifyTicketCreated(ticket, author); // F10 — notification persistée pour le support
   return ticket;
 }
 

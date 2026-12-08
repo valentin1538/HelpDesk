@@ -61,7 +61,14 @@ const [tAdmin, tKarim, tSophie, tPierre] = await Promise.all(
 const [sAdmin, sKarim, sSophie, sPierre] = await Promise.all(
   [tAdmin, tKarim, tSophie, tPierre].map(connect),
 );
-const ev = ['ticket:created', 'ticket:changed', 'ticket:updated', 'comment:created'];
+const ev = [
+  'ticket:created',
+  'ticket:changed',
+  'ticket:updated',
+  'comment:created',
+  'notification:new',
+  'notification:read',
+];
 const gA = recorder(sAdmin, ev),
   gK = recorder(sKarim, ev),
   gS = recorder(sSophie, ev),
@@ -97,6 +104,15 @@ check(
   'ticket:changed reçu par le demandeur seulement (pas par un autre collaborateur)',
 );
 
+// US15 — notification persistée et poussée au support, pas au demandeur
+check(
+  gK['notification:new'].some(
+    (p) => p.notification.type === 'ticket_created' && p.notification.ticket === ticket._id,
+  ) && gA['notification:new'].length === 1,
+  'notification:new « ticket_created » pour chaque membre du support',
+);
+check(gS['notification:new'].length === 0, 'le demandeur ne se notifie pas lui-même');
+
 // Rooms ticket — droits
 check((await join(sSophie, ticket._id)).ok === true, 'demandeur rejoint la room de son ticket');
 check((await join(sKarim, ticket._id)).ok === true, 'technicien rejoint la room');
@@ -119,6 +135,11 @@ check(
 );
 check(gA['ticket:changed'].length === 2, 'admin (file) prévenu du changement');
 
+check(
+  gS['notification:new'].some((p) => p.notification.type === 'status_changed'),
+  'notification:new « status_changed » pour le demandeur',
+);
+
 // Commentaires
 await api('POST', `/tickets/${ticket._id}/comments`, tKarim, {
   content: 'Je passe voir dans 10 minutes.',
@@ -134,6 +155,26 @@ check(
 );
 check(gK['comment:created'].length === 2, 'support reçoit message public + note interne');
 check(gP['comment:created'].length === 0, 'autre collaborateur ne reçoit rien');
+
+const sophieNotifs = gS['notification:new'].map((p) => p.notification);
+check(
+  sophieNotifs.filter((n) => n.type === 'new_comment').length === 1 &&
+    !sophieNotifs.some((n) => n.message.includes('note interne')),
+  'notification « new_comment » pour le message public uniquement (RG6)',
+);
+check(gP['notification:new'].length === 0, 'aucune notification pour un tiers');
+
+// Synchronisation du badge entre onglets
+const sSophie2 = await connect(tSophie);
+const gS2 = recorder(sSophie2, ['notification:read']);
+await api('PATCH', '/notifications/read-all', tSophie);
+await wait(300);
+check(
+  gS2['notification:read'][0]?.unreadCount === 0 &&
+    gS['notification:read'][0]?.notificationId === null,
+  'notification:read reçu par tous les onglets du destinataire',
+);
+sSophie2.close();
 
 // Leave
 sSophie.emit('ticket:leave', ticket._id);

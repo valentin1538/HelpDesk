@@ -1,6 +1,7 @@
 import { Comment } from '../models/index.js';
 import { emitCommentCreated } from '../socket/emitters.js';
 import { AppError } from '../utils/AppError.js';
+import { notifyComment } from './notificationService.js';
 import { USER_PUBLIC_FIELDS, findTicketForUser, isStaff } from './ticketAccess.js';
 
 /** Taille de page par défaut et plafond accepté (paramètre `limit`). */
@@ -67,5 +68,6 @@ export async function createComment(ticketId, { content, isInternal }, actor) {
 
   await comment.populate({ path: 'author', select: USER_PUBLIC_FIELDS });
   emitCommentCreated(comment); // US07 — affiché en direct chez les participants (RG6 respectée)
+  await notifyComment(ticket, comment, actor); // F10 — réponse reçue
   return comment;
 }

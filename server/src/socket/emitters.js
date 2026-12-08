@@ -11,6 +11,8 @@ import { rooms } from './rooms.js';
  *  - ticket:changed  { ticketId }          → staff + user:<demandeur> (listes à rafraîchir)
  *  - ticket:updated  { ticket, people }    → ticket:<id>              (US07 : détail ouvert)
  *  - comment:created { comment }           → ticket:<id>, ou ticket:<id>:staff pour une note interne (RG6)
+ *  - notification:new  { notification }    → user:<destinataire>      (US15)
+ *  - notification:read { notificationId, unreadCount } → user:<id>  (badge synchronisé entre onglets)
  */
 function emit(targets, event, payload) {
   const io = getIO();
@@ -52,4 +54,19 @@ export function emitCommentCreated(comment) {
   const ticketId = idOf(comment.ticket);
   const target = comment.isInternal ? rooms.ticketStaff(ticketId) : rooms.ticket(ticketId);
   emit(target, 'comment:created', { comment: plain(comment) });
+}
+
+/** US15 — nouvelle notification pour son destinataire (badge, liste, toast). */
+export function emitNotification(notification) {
+  emit(rooms.user(idOf(notification.recipient)), 'notification:new', {
+    notification: plain(notification),
+  });
+}
+
+/**
+ * US15 — notifications lues : les autres onglets de l'utilisateur synchronisent leur badge.
+ * `notificationId` null = toutes.
+ */
+export function emitNotificationsRead(userId, { notificationId, unreadCount }) {
+  emit(rooms.user(idOf(userId)), 'notification:read', { notificationId, unreadCount });
 }

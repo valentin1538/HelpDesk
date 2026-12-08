@@ -30,6 +30,9 @@ const notificationSchema = new mongoose.Schema(
   },
 );
 
-notificationSchema.index({ recipient: 1, read: 1, createdAt: -1 }); // centre de notifications
+// US15 — badge et onglet « Non lues » : { recipient, read } en égalité, tri par date couvert par l'index
+notificationSchema.index({ recipient: 1, read: 1, createdAt: -1 });
+// US15 — onglet « Toutes » : sans filtre sur `read`, l'index ci-dessus ne couvrirait plus le tri
+notificationSchema.index({ recipient: 1, createdAt: -1 });
 
 export const Notification = mongoose.model('Notification', notificationSchema);
