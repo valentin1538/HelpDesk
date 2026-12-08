@@ -2,8 +2,10 @@ import { Router } from 'express';
 import { isDbConnected } from '../config/db.js';
 import authRoutes from './authRoutes.js';
 import commentRoutes from './commentRoutes.js';
+import { incidentsRouter, ticketIncidentRouter } from './incidentRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
 import staffRoutes from './staffRoutes.js';
+import statsRoutes from './statsRoutes.js';
 import ticketRoutes from './ticketRoutes.js';
 import ticketWorkflowRoutes from './ticketWorkflowRoutes.js';
 import userRoutes from './userRoutes.js';
@@ -24,6 +26,8 @@ router.use('/tickets', ticketWorkflowRoutes); // US05 (PATCH /:id/status, /:id/a
 router.use('/tickets/:id/comments', commentRoutes); // US06 (GET /, POST /)
 router.use('/users', userRoutes); // US14 (admin : GET /, PATCH /:id)
 router.use('/notifications', notificationRoutes); // US15 (GET /, PATCH /:id/read, /read-all)
-// router.use('/stats', statsRoutes);            // US10
+router.use('/stats', statsRoutes); // US10 (GET /overview, admin)
+router.use('/incidents', incidentsRouter); // US22 (GET /similar, /active ; support : GET /)
+router.use('/tickets', ticketIncidentRouter); // US22 (POST /:id/impacted ; support : POST, DELETE /:id/incident)
 
 export default router;

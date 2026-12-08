@@ -78,7 +78,7 @@ export function initSocket(httpServer) {
           ack({ ok: false, error: 'UNAUTHORIZED' });
           return socket.disconnect(true);
         }
-        await findTicketForUser(ticketId, current);
+        await findTicketForUser(ticketId, current, { readOnly: true }); // US22 : rattachés compris
         socket.join(rooms.ticket(ticketId));
         if (isStaff(current)) socket.join(rooms.ticketStaff(ticketId));
         return ack({ ok: true });

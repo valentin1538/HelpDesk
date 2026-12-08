@@ -1,4 +1,6 @@
+import { Users } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { useAuth } from '../../hooks/useAuth.js';
 import { CATEGORY_LABELS } from '../../constants/labels.js';
 import { formatDateTime, formatRelative, fullName } from '../../utils/format.js';
 import Avatar from '../ui/Avatar.jsx';
@@ -20,6 +22,7 @@ export default function TicketTable({
   busy = false,
 }) {
   const navigate = useNavigate();
+  const { user } = useAuth();
   // La page détail saura revenir à CETTE liste, filtres compris (fil d'Ariane)
   const location = useLocation();
   const from = { from: location.pathname + location.search };
@@ -45,7 +48,22 @@ export default function TicketTable({
               onClick={() => navigate(`/tickets/${ticket._id}`, { state: from })}
             >
               <td className="list-cell-title">
-                <span className="ticket-key">{ticket.reference}</span>
+                <span className="ticket-key">
+                  {ticket.reference}
+                  {/* US22 — incident partagé : signalements, ou ticket suivi par rattachement */}
+                  {ticket.impactCount > 0 && (
+                    <span
+                      className="list-reports"
+                      title={`${ticket.impactCount + 1} personnes concernées`}
+                    >
+                      <Users size={12} aria-hidden="true" />
+                      {ticket.impactCount + 1}
+                    </span>
+                  )}
+                  {ticket.createdBy?._id && ticket.createdBy._id !== user._id && !showRequester && (
+                    <span className="list-follow">Rattaché</span>
+                  )}
+                </span>
                 <Link
                   to={`/tickets/${ticket._id}`}
                   state={from}

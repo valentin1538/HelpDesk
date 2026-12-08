@@ -28,3 +28,11 @@ export function formatRelative(value, now = Date.now()) {
 
 /** Prénom Nom */
 export const fullName = (person) => (person ? `${person.firstName} ${person.lastName}` : '—');
+
+/** Durée en heures → « 45 min », « 26 h », « 2,6 j » (tableau de bord, US10). */
+export function formatDuration(hours) {
+  if (hours == null) return '—';
+  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} min`;
+  if (hours < 48) return `${Math.round(hours)} h`;
+  return `${(hours / 24).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} j`;
+}

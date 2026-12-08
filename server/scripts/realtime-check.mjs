@@ -186,6 +186,59 @@ check(
   'après ticket:leave, plus de ticket:updated (le support continue de les recevoir)',
 );
 
+// US22 — incident de masse
+const tJulie = await login('julie@helpdesk.test');
+const sJulie = await connect(tJulie);
+const incidentEvents = ['incident:detected', 'incident:declared', 'incident:ended'];
+const [iA, iK, iS, iP, iJ] = [sAdmin, sKarim, sSophie, sPierre, sJulie].map((s) =>
+  recorder(s, incidentEvents),
+);
+const pierreChanged = gP['ticket:changed'].length;
+await api('POST', `/tickets/${ticket._id}/impacted`, tPierre);
+await wait(300);
+check(
+  gP['ticket:changed'].length === pierreChanged + 1,
+  'rattaché : ticket:changed reçu (« Mes tickets » à jour)',
+);
+check(iK['incident:detected'].length === 0, '2 signalements : sous le seuil, pas d’alerte');
+await api('POST', `/tickets/${ticket._id}/impacted`, tJulie);
+await wait(300);
+check(
+  iK['incident:detected'].length === 1 &&
+    iA['incident:detected'].length === 1 &&
+    iS['incident:detected'].length === 0 &&
+    iJ['incident:detected'].length === 0,
+  'seuil atteint : incident:detected au support seulement',
+);
+check(
+  (await join(sPierre, ticket._id)).ok === true,
+  'rattaché : rejoint la room du ticket (lecture seule)',
+);
+await api('POST', `/tickets/${ticket._id}/incident`, tKarim, { message: 'Imprimante en panne' });
+await wait(300);
+const declared = iJ['incident:declared'][0]?.incident;
+check(
+  [iA, iK, iS, iP, iJ].every((g) => g['incident:declared'].length === 1),
+  'incident:declared reçu par tous les connectés (bandeau)',
+);
+check(
+  declared?.ticketId === ticket._id && declared.createdBy === undefined && declared.reports === 3,
+  'annonce : ticket, 3 signalements, aucune donnée personnelle',
+);
+const pierreNotifs = gP['notification:new'].length;
+await api('PATCH', `/tickets/${ticket._id}/status`, tKarim, { status: 'in_progress' });
+await api('PATCH', `/tickets/${ticket._id}/status`, tKarim, { status: 'resolved' });
+await wait(300);
+check(
+  [iA, iK, iS, iP, iJ].every((g) => g['incident:ended'].length === 1),
+  'résolution : incident:ended reçu par tous (bandeau retiré)',
+);
+check(
+  gP['notification:new'].slice(pierreNotifs).some((p) => p.notification.type === 'status_changed'),
+  'rattaché : notifié de la résolution',
+);
+sJulie.close();
+
 // US14 — un compte désactivé perd immédiatement sa connexion temps réel
 const pierreId = (await api('GET', '/users?q=pierre@helpdesk.test', tAdmin)).data.users[0]._id;
 const kicked = new Promise((resolve) => sPierre.once('disconnect', resolve));

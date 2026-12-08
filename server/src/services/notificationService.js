@@ -69,10 +69,16 @@ export function notifyAssigned(ticket, assigneeId, actor) {
   );
 }
 
-/** F10 — changement de statut : le demandeur et l'assigné (sauf l'auteur du changement). */
+/** Personnes rattachées à l'incident (US22). */
+const impactedIds = (ticket) => (ticket.impacted ?? []).map((entry) => idOf(entry.user));
+
+/**
+ * F10 — changement de statut : le demandeur, l'assigné et (US22) les personnes rattachées,
+ * sauf l'auteur du changement. Elles apprennent ainsi la résolution de l'incident.
+ */
 export function notifyStatusChanged(ticket, actor) {
   return notify(
-    [idOf(ticket.createdBy), idOf(ticket.assignedTo)],
+    [idOf(ticket.createdBy), idOf(ticket.assignedTo), ...impactedIds(ticket)],
     {
       type: 'status_changed',
       ticket,
@@ -94,6 +100,19 @@ export function notifyComment(ticket, comment, actor) {
   return notify(
     recipients,
     { type: 'new_comment', ticket, message: `${actor.firstName} ${verb} ${ticketLabel(ticket)}` },
+    actor,
+  );
+}
+
+/** US22 — incident de masse annoncé : le demandeur et toutes les personnes rattachées. */
+export function notifyIncidentDeclared(ticket, actor) {
+  return notify(
+    [idOf(ticket.createdBy), ...impactedIds(ticket)],
+    {
+      type: 'incident_declared',
+      ticket,
+      message: `${actor.firstName} a annoncé un incident en cours : ${ticketLabel(ticket)}`,
+    },
     actor,
   );
 }

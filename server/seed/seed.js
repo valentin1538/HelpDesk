@@ -3,6 +3,7 @@
  *
  *   npm run seed                 base vide uniquement
  *   npm run seed -- --reset      efface users / tickets / comments / notifications / counters puis recrée
+ *   npm run seed -- --reset --history   ajoute ~150 tickets d'historique sur 90 jours (tableau de bord, US10)
  *
  * Dans Docker : docker compose exec server npm run seed -- --reset
  * Refuse de s'exécuter en production.
@@ -20,10 +21,12 @@ import {
   User,
 } from '../src/models/index.js';
 import { DEMO_PASSWORD, TICKETS, USERS } from './data.js';
+import { generateHistory } from './history.js';
 
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
 const reset = process.argv.includes('--reset');
+const withHistory = process.argv.includes('--history');
 
 async function main() {
   if (isProduction) throw new Error('Seed interdit en production');
@@ -54,7 +57,8 @@ async function main() {
 
   // --- Tickets, dans l'ordre chronologique pour que les numéros HD-XXXX suivent le temps ---
   const now = Date.now();
-  const scenarios = [...TICKETS].sort((a, b) => b.ago - a.ago);
+  const history = withHistory ? generateHistory({ now }) : [];
+  const scenarios = [...TICKETS, ...history].sort((a, b) => b.ago - a.ago);
   let commentCount = 0;
   let notificationCount = 0;
 
@@ -131,6 +135,32 @@ async function main() {
         });
       }
     }
+    // US22 — collègues rattachés et incident de masse annoncé
+    const capped = (hours) =>
+      new Date(Math.min(createdAt.getTime() + hours * HOUR, now - 60 * 1000));
+    for (const impact of scenario.impacted ?? []) {
+      ticket.impacted.push({ user: users[impact.by]._id, at: capped(impact.after) });
+    }
+    ticket.impactCount = ticket.impacted.length;
+    if (scenario.incident) {
+      const at = capped(scenario.incident.after);
+      const actor = users[scenario.incident.by];
+      ticket.incident = {
+        declaredAt: at,
+        declaredBy: actor._id,
+        message: scenario.incident.message,
+      };
+      ticket.history.push({ action: 'incident_declared', by: actor._id, at });
+      for (const recipient of [author, ...(scenario.impacted ?? []).map((i) => users[i.by])]) {
+        notifications.push({
+          recipient: recipient._id,
+          type: 'incident_declared',
+          message: `${actor.firstName} a annoncé un incident en cours : « ${scenario.title} »`,
+          at,
+        });
+      }
+    }
+    ticket.history.sort((a, b) => a.at - b.at);
     ticket.updatedAt = new Date(Math.min(t, now - 60 * 1000));
     await ticket.save({ timestamps: false }); // conserve les dates du scénario
 
@@ -155,6 +185,8 @@ async function main() {
         });
       }
     }
+
+    if (scenario.archive) continue; // historique : ni commentaires ni notifications
 
     for (const n of notifications) {
       await new Notification({

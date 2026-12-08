@@ -65,6 +65,8 @@ export const USERS = {
  *   { status, by }            changement de statut (RG3 vérifiée, RG4 appliquée)
  *   { assign, by }            assignation
  * `comments` : `after` en heures depuis la création ; `internal` = note du support (RG6).
+ * US22 — `impacted` : collègues rattachés (« Je suis aussi impacté »), `after` en heures depuis la création ;
+ * `incident` : incident de masse annoncé par le support ({ after, by, message }).
  */
 export const TICKETS = [
   {
@@ -368,7 +370,17 @@ export const TICKETS = [
     priority: 'critical',
     title: 'Plus d’accès Internet sur tout le service comptabilité',
     description: 'Aucun poste du service ne peut accéder à Internet depuis 10 minutes.',
-    steps: [],
+    steps: [{ after: 0.4, status: 'in_progress', by: 'karim' }],
+    impacted: [
+      { by: 'julie', after: 0.1 },
+      { by: 'pierre', after: 0.2 },
+    ],
+    incident: {
+      after: 0.5,
+      by: 'karim',
+      message:
+        'Coupure du lien Internet du 2e étage, l’opérateur intervient. Inutile de déclarer un nouveau ticket.',
+    },
     comments: [],
   },
   {

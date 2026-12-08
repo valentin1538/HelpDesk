@@ -159,6 +159,8 @@ Le backlog contient aussi **15 tâches techniques** (`TECH-01` → `TECH-15`, la
 - **RG6** — Une note interne n'est jamais envoyée (ni via l'API ni via Socket.io) à un `user`.
 - **RG7** — Un ticket fermé n'accepte plus de commentaire.
 - **RG8** — Un compte désactivé ne peut plus se connecter.
+- **RG9** (US22) — Pendant la saisie d'un ticket, un collaborateur peut voir les incidents **similaires** d'autres personnes : exception encadrée à RG1, limitée au **titre**, à la **catégorie** et au **nombre de signalements** (ni description, ni demandeur), aux tickets à traiter des 7 derniers jours, hors demandes d'accès (personnelles), sauf incident annoncé par le support.
+- **RG10** (US22) — Une personne rattachée à un incident (« Je suis aussi impacté ») le **suit en lecture seule** (détail, fil public, notifications) mais n'agit pas dessus : ni message, ni fermeture, ni réouverture.
 
 ---
 

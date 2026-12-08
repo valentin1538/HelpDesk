@@ -41,6 +41,10 @@ function describe(entry, people) {
           {by} a assigné le ticket à <strong>{person(entry.to)}</strong>
         </>
       );
+    case 'incident_declared': // US22
+      return <>{by} a annoncé un incident en cours à tous les utilisateurs</>;
+    case 'incident_ended':
+      return <>{by} a mis fin à l’annonce de l’incident</>;
     default:
       return <>{by}</>;
   }

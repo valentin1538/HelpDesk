@@ -102,11 +102,12 @@ Créés par le seed (`server/seed/`), mot de passe commun : **`Demo1234`**.
 | `julie@helpdesk.test`    | user       | Julie Bernard — Ressources humaines                        |
 | `marc@helpdesk.test`     | technician | Marc Petit — **compte désactivé** (connexion refusée, RG8) |
 
-Le seed crée aussi **19 tickets** répartis sur les 30 derniers jours (4 ouverts, 4 en cours, 2 en attente, 3 résolus, 6 fermés), avec un historique qui rejoue les vraies règles (transitions RG3, prise en charge automatique RG4), des dates de prise en charge / résolution réalistes, **22 commentaires** (dont 4 notes internes) et **31 notifications**.
+Le seed crée aussi **19 tickets** répartis sur les 30 derniers jours (3 ouverts, 5 en cours, 2 en attente, 3 résolus, 6 fermés), avec un historique qui rejoue les vraies règles (transitions RG3, prise en charge automatique RG4), des dates de prise en charge / résolution réalistes, **22 commentaires** (dont 4 notes internes) et **34 notifications**. Un **incident de masse** est en cours (US22) : la coupure Internet de la comptabilité, signalée par Sophie, à laquelle Julie et Pierre se sont rattachés, annoncée par Karim — le bandeau s'affiche chez tous.
 
-| Commande                                             | Effet                                                                                                       |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `docker compose exec server npm run seed`            | Remplit une base **vide** (refuse si des utilisateurs existent)                                             |
-| `docker compose exec server npm run seed -- --reset` | **Efface** utilisateurs, tickets, commentaires, notifications et compteurs, puis recrée les données de démo |
+| Commande                                                       | Effet                                                                                                                                 |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `docker compose exec server npm run seed`                      | Remplit une base **vide** (refuse si des utilisateurs existent)                                                                       |
+| `docker compose exec server npm run seed -- --reset`           | **Efface** utilisateurs, tickets, commentaires, notifications et compteurs, puis recrée les données de démo                           |
+| `docker compose exec server npm run seed -- --reset --history` | Idem, plus **150 tickets d'archive** sur 90 jours (générés de façon déterministe) pour un tableau de bord statistique réaliste (US10) |
 
 Le seed refuse de s'exécuter en production (`NODE_ENV=production`) et affiche la base ciblée avant toute écriture. Attention : avec un `MONGO_URI` Atlas partagé, `--reset` efface les données de toute l'équipe.
