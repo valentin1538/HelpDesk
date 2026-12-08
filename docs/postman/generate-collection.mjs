@@ -804,6 +804,120 @@ pm.test('Historique « priority_changed »', () => {
         }),
       ],
     },
+    {
+      name: '10 — Notifications (US15)',
+      description:
+        'Centre de notifications : chacun ne voit que les siennes. Le demandeur a été notifié des changements de statut (dossier 03) et d’une réponse du support, jamais de la note interne du dossier 04 (RG6) ; le support a été notifié des nouveaux tickets.',
+      item: [
+        req('Liste — sans token → 401', {
+          path: '/notifications',
+          tests: expectError(401, 'UNAUTHORIZED'),
+        }),
+        req('Filtre invalide → 400', {
+          path: '/notifications?status=archived',
+          auth: 'userToken',
+          tests: `${expectError(400, 'VALIDATION_ERROR')}
+pm.test('Détail sur status', () => pm.expect(pm.response.json().error.details).to.have.property('status'));`,
+        }),
+        req('Support — réponse publique au demandeur', {
+          method: 'POST',
+          path: '/tickets/{{commentTicketId}}/comments',
+          auth: 'techToken',
+          body: { content: 'Le remplacement est prévu cet après-midi.' },
+          description: 'Déclenche une notification « new_comment » pour le demandeur.',
+          tests: `pm.test('201', () => pm.response.to.have.status(201));`,
+        }),
+        req('Demandeur — ses notifications', {
+          path: '/notifications?limit=50',
+          auth: 'userToken',
+          tests: `const { notifications, pagination, unreadCount } = pm.response.json();
+pm.test('200 + liste paginée et compteur de non lues', () => {
+  pm.response.to.have.status(200);
+  pm.expect(notifications).to.be.an('array').that.is.not.empty;
+  pm.expect(pagination.total).to.be.at.least(notifications.length);
+  pm.expect(unreadCount).to.be.above(0);
+});
+pm.test('Uniquement les siennes', () => {
+  notifications.forEach((n) => pm.expect(n.recipient).to.eql(pm.collectionVariables.get('userId')));
+});
+pm.test('Plus récentes en premier', () => {
+  const dates = notifications.map((n) => Date.parse(n.createdAt));
+  pm.expect(dates).to.eql([...dates].sort((a, b) => b - a));
+});
+pm.test('Changement de statut et réponse du support reçus', () => {
+  const types = notifications.map((n) => n.type);
+  pm.expect(types).to.include('status_changed');
+  pm.expect(types).to.include('new_comment');
+});
+pm.test('RG6 — aucune notification de note interne', () => {
+  notifications.forEach((n) => pm.expect(n.message).to.not.include('note interne'));
+});
+const unread = notifications.find((n) => !n.read);
+pm.collectionVariables.set('notificationId', unread._id);
+pm.collectionVariables.set('unreadCount', unreadCount);`,
+        }),
+        req('Demandeur — non lues uniquement', {
+          path: '/notifications?status=unread',
+          auth: 'userToken',
+          tests: `pm.test('200 + toutes non lues', () => {
+  pm.response.to.have.status(200);
+  pm.response.json().notifications.forEach((n) => pm.expect(n.read).to.eql(false));
+});`,
+        }),
+        req('Support — notifié des nouveaux tickets', {
+          path: '/notifications?limit=50',
+          auth: 'techToken',
+          tests: `pm.test('200 + notification « ticket_created » du ticket déclaré', () => {
+  pm.response.to.have.status(200);
+  const created = pm.response.json().notifications.filter((n) => n.type === 'ticket_created');
+  pm.expect(created.map((n) => n.ticket)).to.include(pm.collectionVariables.get('commentTicketId'));
+});`,
+        }),
+        req('Marquer lue — notification d’un autre → 404', {
+          method: 'PATCH',
+          path: '/notifications/{{notificationId}}/read',
+          auth: 'techToken',
+          description: 'On ne révèle pas l’existence de la notification d’un autre utilisateur.',
+          tests: expectError(404, 'NOT_FOUND'),
+        }),
+        req('Marquer lue — identifiant invalide → 400', {
+          method: 'PATCH',
+          path: '/notifications/pas-un-id/read',
+          auth: 'userToken',
+          tests: expectError(400, 'VALIDATION_ERROR'),
+        }),
+        req('Marquer lue', {
+          method: 'PATCH',
+          path: '/notifications/{{notificationId}}/read',
+          auth: 'userToken',
+          tests: `const { notification, unreadCount } = pm.response.json();
+pm.test('200 + lue, compteur décrémenté', () => {
+  pm.response.to.have.status(200);
+  pm.expect(notification.read).to.eql(true);
+  pm.expect(unreadCount).to.eql(Number(pm.collectionVariables.get('unreadCount')) - 1);
+});`,
+        }),
+        req('Tout marquer comme lu', {
+          method: 'PATCH',
+          path: '/notifications/read-all',
+          auth: 'userToken',
+          tests: `pm.test('200 + plus aucune non lue', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().unreadCount).to.eql(0);
+  pm.expect(pm.response.json().updated).to.eql(Number(pm.collectionVariables.get('unreadCount')) - 1);
+});`,
+        }),
+        req('Non lues — liste vide', {
+          path: '/notifications?status=unread',
+          auth: 'userToken',
+          tests: `pm.test('200 + vide', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().notifications).to.be.empty;
+  pm.expect(pm.response.json().unreadCount).to.eql(0);
+});`,
+        }),
+      ],
+    },
   ],
 };
 
