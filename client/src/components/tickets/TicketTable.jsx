@@ -1,0 +1,95 @@
+import { Link, useNavigate } from 'react-router';
+import { CATEGORY_LABELS } from '../../constants/labels.js';
+import { formatDateTime, formatRelative, fullName } from '../../utils/format.js';
+import Avatar from '../ui/Avatar.jsx';
+import PriorityBadge from './PriorityBadge.jsx';
+import StatusBadge from './StatusBadge.jsx';
+
+/**
+ * Tableau de tickets (US03 « Mes tickets », US04 « File du support »).
+ * Toute la ligne ouvre le détail ; le titre est aussi un vrai lien (clavier, clic molette).
+ * La référence HD-XXXX est affichée au-dessus du titre (une colonne de moins, tableau lisible sans défilement).
+ *   showRequester / showAssignee : colonnes propres à la file du support
+ *   assigneeAction(ticket)       : action affichée à la place de « Non assigné » (ex. « Prendre en charge »)
+ */
+export default function TicketTable({
+  tickets,
+  showRequester = false,
+  showAssignee = false,
+  assigneeAction,
+  busy = false,
+}) {
+  const navigate = useNavigate();
+
+  return (
+    <div className="list-table-wrap" aria-busy={busy || undefined}>
+      <table className="list-table">
+        <thead>
+          <tr>
+            <th scope="col">Ticket</th>
+            {showRequester && <th scope="col">Demandeur</th>}
+            <th scope="col">Catégorie</th>
+            <th scope="col">Priorité</th>
+            <th scope="col">Statut</th>
+            {showAssignee && <th scope="col">Assigné à</th>}
+            <th scope="col">Créé</th>
+          </tr>
+        </thead>
+        <tbody>
+          {tickets.map((ticket) => (
+            <tr key={ticket._id} onClick={() => navigate(`/tickets/${ticket._id}`)}>
+              <td className="list-cell-title">
+                <span className="ticket-key">{ticket.reference}</span>
+                <Link to={`/tickets/${ticket._id}`} onClick={(event) => event.stopPropagation()}>
+                  {ticket.title}
+                </Link>
+              </td>
+              {showRequester && (
+                <td className="list-nowrap">
+                  <Person person={ticket.createdBy} />
+                </td>
+              )}
+              <td>{CATEGORY_LABELS[ticket.category]}</td>
+              <td className="list-nowrap">
+                <PriorityBadge priority={ticket.priority} />
+              </td>
+              <td className="list-nowrap">
+                <StatusBadge status={ticket.status} />
+              </td>
+              {showAssignee && (
+                <td className="list-nowrap">
+                  <Assignee ticket={ticket} action={assigneeAction?.(ticket)} />
+                </td>
+              )}
+              <td className="list-nowrap list-muted" title={formatDateTime(ticket.createdAt)}>
+                {formatRelative(ticket.createdAt)}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Person({ person }) {
+  return (
+    <span className="person">
+      <Avatar firstName={person.firstName} lastName={person.lastName} size={24} />
+      {fullName(person)}
+    </span>
+  );
+}
+
+function Assignee({ ticket, action }) {
+  if (ticket.assignedTo) return <Person person={ticket.assignedTo} />;
+  if (action) {
+    // Le clic sur l'action ne doit pas ouvrir le ticket (clic sur la ligne)
+    return (
+      <span className="list-assignee-action" onClick={(event) => event.stopPropagation()}>
+        {action}
+      </span>
+    );
+  }
+  return <span className="list-muted">Non assigné</span>;
+}
