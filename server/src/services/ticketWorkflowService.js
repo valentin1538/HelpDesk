@@ -1,7 +1,11 @@
-import { STAFF_ROLES, STATUS_TRANSITIONS, User } from '../models/index.js';
+import { ACTIVE_STATUSES, STAFF_ROLES, STATUS_TRANSITIONS, User } from '../models/index.js';
 import { AppError } from '../utils/AppError.js';
-import { emitTicketUpdated } from '../socket/emitters.js';
-import { notifyAssigned, notifyStatusChanged } from './notificationService.js';
+import { emitIncidentDeclared, emitIncidentEnded, emitTicketUpdated } from '../socket/emitters.js';
+import {
+  notifyAssigned,
+  notifyIncidentDeclared,
+  notifyStatusChanged,
+} from './notificationService.js';
 import { findTicketForUser, isStaff, populateTicket, withPeople } from './ticketAccess.js';
 
 /**
@@ -71,8 +75,13 @@ export async function changeStatus(ticketId, newStatus, actor) {
   if (from === 'resolved' && newStatus === 'in_progress') ticket.resolvedAt = null; // réouverture
   if (newStatus === 'closed') ticket.closedAt = now;
 
+  // US22 — un incident annoncé prend fin à la résolution : le bandeau est retiré partout
+  const endsIncident = !ACTIVE_STATUSES.includes(newStatus) && hasActiveIncident(ticket);
+  if (endsIncident) endIncidentOn(ticket, actor, now);
+
   await saveAndBroadcast(ticket);
-  await notifyStatusChanged(ticket, actor); // F10 — demandeur et assigné prévenus
+  if (endsIncident) emitIncidentEnded(ticket._id);
+  await notifyStatusChanged(ticket, actor); // F10 — demandeur, assigné et rattachés prévenus
   return ticket;
 }
 
@@ -158,4 +167,61 @@ export async function changePriority(ticketId, priority, actor) {
     at: new Date(),
   });
   return saveAndBroadcast(ticket);
+}
+
+/** US22 — un incident est annoncé et pas encore terminé. */
+const hasActiveIncident = (ticket) =>
+  Boolean(ticket.incident?.declaredAt && !ticket.incident.endedAt);
+
+function endIncidentOn(ticket, actor, at) {
+  ticket.incident.endedAt = at;
+  ticket.history.push({ action: 'incident_ended', by: actor._id, at });
+}
+
+/** Résumé public d'un incident annoncé (diffusé à tous : aucune donnée personnelle). */
+const publicIncident = (ticket) => ({
+  ticketId: String(ticket._id),
+  reference: ticket.reference,
+  title: ticket.title,
+  category: ticket.category,
+  message: ticket.incident.message,
+  declaredAt: ticket.incident.declaredAt,
+  reports: ticket.impactCount + 1,
+});
+
+/**
+ * US22 — le support annonce un incident en cours : bandeau temps réel chez TOUS les utilisateurs
+ * connectés, notification au demandeur et aux personnes rattachées, entrée d'historique (RG5).
+ */
+export async function declareIncident(ticketId, message, actor) {
+  const ticket = await findTicketForUser(ticketId, actor);
+  if (!ACTIVE_STATUSES.includes(ticket.status)) {
+    throw AppError.conflict('Ce ticket est résolu ou fermé', 'TICKET_NOT_ACTIVE');
+  }
+  if (hasActiveIncident(ticket)) {
+    throw AppError.conflict(
+      'Un incident est déjà annoncé sur ce ticket',
+      'INCIDENT_ALREADY_DECLARED',
+    );
+  }
+  const now = new Date();
+  ticket.incident = { declaredAt: now, declaredBy: actor._id, message: message ?? '' };
+  ticket.history.push({ action: 'incident_declared', by: actor._id, at: now });
+
+  await saveAndBroadcast(ticket);
+  emitIncidentDeclared(publicIncident(ticket));
+  await notifyIncidentDeclared(ticket, actor);
+  return ticket;
+}
+
+/** US22 — fin de l'annonce sans résoudre le ticket (annonce prématurée, service rétabli à confirmer). */
+export async function endIncident(ticketId, actor) {
+  const ticket = await findTicketForUser(ticketId, actor);
+  if (!hasActiveIncident(ticket)) {
+    throw AppError.conflict('Aucun incident annoncé sur ce ticket', 'NO_ACTIVE_INCIDENT');
+  }
+  endIncidentOn(ticket, actor, new Date());
+  await saveAndBroadcast(ticket);
+  emitIncidentEnded(ticket._id);
+  return ticket;
 }

@@ -12,6 +12,7 @@ import './styles/components.css';
 import './styles/layout.css';
 import './styles/lists.css';
 import './styles/stats.css';
+import './styles/incidents.css';
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>

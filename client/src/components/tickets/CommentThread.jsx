@@ -51,7 +51,7 @@ function CommentItem({ comment }) {
  *  - ticket fermé : plus de commentaire possible (RG7)
  * Les droits et les règles restent appliqués par le serveur : ce composant ne fait que guider l'interface.
  */
-export default function CommentThread({ ticket }) {
+export default function CommentThread({ ticket, readOnly = false }) {
   const { user } = useAuth();
   const staff = isStaff(user);
   const closed = ticket.status === 'closed';
@@ -180,6 +180,11 @@ export default function CommentThread({ ticket }) {
         <p className="comment-closed">
           Ce ticket est fermé : la discussion est close. Déclarez un nouvel incident si le problème
           revient.
+        </p>
+      ) : readOnly ? (
+        <p className="comment-closed">
+          Vous suivez cet incident en lecture seule : la discussion se fait entre le demandeur et le
+          support.
         </p>
       ) : (
         <form className="comment-form" onSubmit={handleSubmit} noValidate>

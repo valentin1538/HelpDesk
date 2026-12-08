@@ -1,13 +1,10 @@
-import { Ticket } from '../models/index.js';
+import { ACTIVE_STATUSES, Ticket } from '../models/index.js';
 import { emitTicketCreated } from '../socket/emitters.js';
 import { notifyTicketCreated } from './notificationService.js';
 import { findTicketForUser, isStaff, populateTicket, withPeople } from './ticketAccess.js';
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 50;
-
-/** Statuts « à traiter » : ceux qui demandent encore une action du support. */
-export const ACTIVE_STATUSES = Object.freeze(['open', 'in_progress', 'waiting_user']);
 
 /**
  * Tris proposés :
@@ -25,9 +22,20 @@ const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * Filtre commun à toutes les vues. RG1 : un collaborateur est TOUJOURS limité à ses tickets,
  * quels que soient les paramètres envoyés ; le filtre par assigné est réservé au support.
  */
+/**
+ * Périmètre « Mes tickets » :
+ *  - collaborateur : ses tickets ET ceux auxquels il s'est rattaché (US22, lecture seule)
+ *  - support avec createdBy=me : les tickets qu'il a lui-même déclarés
+ *  - support sinon : tous
+ */
+function scopeOf(user, onlyMine) {
+  if (!isStaff(user)) return { $or: [{ createdBy: user._id }, { 'impacted.user': user._id }] };
+  return onlyMine ? { createdBy: user._id } : {};
+}
+
 function buildFilter({ status, priority, category, assignedTo, createdBy, q }, user) {
-  // createdBy=me : « Mes tickets » d'un technicien ou d'un admin (les tickets qu'il a lui-même déclarés)
-  const filter = !isStaff(user) || createdBy === 'me' ? { createdBy: user._id } : {};
+  const scope = scopeOf(user, createdBy === 'me');
+  const filter = {};
 
   if (status) {
     const statuses = status.split(',');
@@ -47,9 +55,11 @@ function buildFilter({ status, priority, category, assignedTo, createdBy, q }, u
     // « HD-0042 », « hd42 » ou « 42 » → recherche par numéro ; sinon dans le titre
     const reference = /^(?:hd-?)?0*(\d{1,7})$/i.exec(search);
     const byTitle = { title: new RegExp(escapeRegex(search), 'i') };
-    filter.$or = reference ? [{ number: Number(reference[1]) }, byTitle] : [byTitle];
+    const bySearch = { $or: reference ? [{ number: Number(reference[1]) }, byTitle] : [byTitle] };
+    // deux $or (périmètre et recherche) : combinés par $and
+    return { ...filter, $and: [scope, bySearch] };
   }
-  return filter;
+  return { ...filter, ...scope };
 }
 
 /**
@@ -59,7 +69,7 @@ function buildFilter({ status, priority, category, assignedTo, createdBy, q }, u
  *  - mine       : tickets à traiter assignés à l'agent connecté (support uniquement)
  */
 async function countTickets(user, onlyMine) {
-  const scope = !isStaff(user) || onlyMine ? { createdBy: user._id } : {};
+  const scope = scopeOf(user, onlyMine);
   const [groups, unassigned, mine] = await Promise.all([
     Ticket.aggregate([{ $match: scope }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
     isStaff(user)
@@ -90,7 +100,7 @@ export async function listTickets(query, user) {
 
   const [tickets, total, counts] = await Promise.all([
     Ticket.find(filter)
-      .select('-description -history')
+      .select('-description -history -impacted') // impactCount suffit aux listes (US22)
       .sort(SORTS[sortKey])
       .skip((currentPage - 1) * pageSize)
       .limit(pageSize)
@@ -141,5 +151,7 @@ export async function createTicket({ title, description, category, priority }, a
  * Renvoie aussi `people` : nom des personnes citées dans l'historique (cf. withPeople).
  */
 export async function getTicket(ticketId, user) {
-  return withPeople(await populateTicket(await findTicketForUser(ticketId, user)));
+  return withPeople(
+    await populateTicket(await findTicketForUser(ticketId, user, { readOnly: true })),
+  );
 }

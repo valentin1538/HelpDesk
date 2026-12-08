@@ -95,6 +95,8 @@ const AUTHORS = ['sophie', 'pierre', 'julie'];
  */
 export function generateHistory({ now = Date.now(), count = 150, days = 90 } = {}) {
   const rand = random(20261208);
+  // Générateur séparé pour les rattachements (US22) : la suite des tickets reste inchangée
+  const randImpact = random(22);
   const scenarios = [];
 
   while (scenarios.length < count) {
@@ -136,6 +138,20 @@ export function generateHistory({ now = Date.now(), count = 150, days = 90 } = {
 
     const titles = TITLES[category];
     const title = titles[Math.floor(rand() * titles.length)];
+
+    // US22 — pannes partagées (réseau, logiciel) : 1 ou 2 collègues se rattachent avant la prise en charge
+    const impacted = [];
+    if (['network', 'software'].includes(category) && randImpact() < 0.15) {
+      const others = AUTHORS.filter((key) => key !== by);
+      const count = randImpact() < 0.5 ? 1 : 2;
+      for (const key of others.slice(0, count)) {
+        impacted.push({
+          by: key,
+          after: between(randImpact, 0, Math.min(plan[0].after, availableHours)),
+        });
+      }
+    }
+
     scenarios.push({
       by,
       ago,
@@ -144,6 +160,7 @@ export function generateHistory({ now = Date.now(), count = 150, days = 90 } = {
       title,
       description: `${title}. Ticket d’historique généré pour la démonstration du tableau de bord.`,
       steps,
+      impacted,
       comments: [],
       archive: true, // pas de notifications pour l'historique (seed.js)
     });

@@ -3,6 +3,7 @@ import { ArrowRight, ChevronRight, CircleAlert, CircleCheckBig, Plus, Send } fro
 import { Link } from 'react-router';
 import { createTicket } from '../api/tickets.js';
 import FormField from '../components/FormField.jsx';
+import SimilarIncidents from '../components/incidents/SimilarIncidents.jsx';
 import PriorityBadge from '../components/tickets/PriorityBadge.jsx';
 import StatusBadge from '../components/tickets/StatusBadge.jsx';
 import Button from '../components/ui/Button.jsx';
@@ -29,6 +30,7 @@ export default function NewTicketPage() {
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState(null);
+  const [joined, setJoined] = useState(false); // US22 : rattaché à un incident existant
 
   const set = (name, value) => {
     setForm((current) => ({ ...current, [name]: value }));
@@ -59,6 +61,13 @@ export default function NewTicketPage() {
   function restart() {
     setForm(EMPTY);
     setCreated(null);
+    setJoined(false);
+  }
+
+  // US22 — rattaché à un incident existant : même écran de confirmation, sans doublon créé
+  function handleJoined(ticket) {
+    setJoined(true);
+    setCreated(ticket);
   }
 
   const breadcrumb = (
@@ -72,7 +81,10 @@ export default function NewTicketPage() {
   if (created) {
     return (
       <>
-        <PageHeader eyebrow={breadcrumb} title="Incident déclaré" />
+        <PageHeader
+          eyebrow={breadcrumb}
+          title={joined ? 'Vous êtes rattaché à l’incident' : 'Incident déclaré'}
+        />
         <Card className="ticket-created" bodyClassName="ticket-created-body">
           <div className="ticket-created-icon" aria-hidden="true">
             <CircleCheckBig size={30} strokeWidth={1.8} />
@@ -85,12 +97,13 @@ export default function NewTicketPage() {
             <span className="text-secondary">{CATEGORY_LABELS[created.category]}</span>
           </div>
           <p className="ticket-created-text" role="status">
-            Votre demande est enregistrée et visible par le support. Vous serez notifié de chaque
-            étape de sa prise en charge.
+            {joined
+              ? 'Le support sait que vous êtes aussi concerné. Vous suivez ce ticket depuis « Mes tickets » et serez notifié de sa résolution.'
+              : 'Votre demande est enregistrée et visible par le support. Vous serez notifié de chaque étape de sa prise en charge.'}
           </p>
           <div className="ticket-created-actions">
             <Button as={Link} to={`/tickets/${created._id}`} icon={ArrowRight}>
-              Voir le ticket
+              {joined ? 'Suivre l’incident' : 'Voir le ticket'}
             </Button>
             <Button variant="secondary" icon={Plus} onClick={restart}>
               Déclarer un autre incident
@@ -130,6 +143,8 @@ export default function NewTicketPage() {
             required
             autoFocus
           />
+
+          <SimilarIncidents title={form.title} category={form.category} onJoined={handleJoined} />
 
           <ChoiceGroup
             legend="Catégorie"

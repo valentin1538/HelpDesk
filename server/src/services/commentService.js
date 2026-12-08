@@ -22,7 +22,7 @@ function readPagination(page, limit) {
  * puis remise dans l'ordre chronologique avant la réponse (le client n'a rien à inverser).
  */
 export async function listComments(ticketId, user, { page, limit } = {}) {
-  await findTicketForUser(ticketId, user);
+  await findTicketForUser(ticketId, user, { readOnly: true });
 
   const { page: currentPage, limit: pageSize, skip } = readPagination(page, limit);
   const filter = { ticket: ticketId };

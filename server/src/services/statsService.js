@@ -1,5 +1,10 @@
-import { STAFF_ROLES, Ticket, User } from '../models/index.js';
-import { ACTIVE_STATUSES } from './ticketService.js';
+import {
+  ACTIVE_STATUSES,
+  MASS_INCIDENT_THRESHOLD,
+  STAFF_ROLES,
+  Ticket,
+  User,
+} from '../models/index.js';
 
 /** Périodes proposées (jours) : la semaine, le mois, le trimestre. */
 export const PERIODS = Object.freeze([7, 30, 90]);
@@ -115,6 +120,25 @@ export async function getOverview({ period } = {}) {
             },
           },
         ],
+        // US22 — tickets évités : chaque rattachement (« Je suis aussi impacté ») sur la période
+        // remplace un doublon qui aurait été déclaré. Un incident de masse atteint le seuil.
+        incidents: [
+          { $match: { impactCount: { $gt: 0 } } },
+          { $unwind: '$impacted' },
+          { $match: { $expr: { $gte: ['$impacted.at', from] } } },
+          { $group: { _id: '$_id', joined: { $sum: 1 }, impactCount: { $first: '$impactCount' } } },
+          {
+            $group: {
+              _id: null,
+              avoided: { $sum: '$joined' },
+              massIncidents: {
+                $sum: {
+                  $cond: [{ $gte: [{ $add: ['$impactCount', 1] }, MASS_INCIDENT_THRESHOLD] }, 1, 0],
+                },
+              },
+            },
+          },
+        ],
         // Répartitions des tickets déclarés sur la période (statut actuel, catégorie, priorité)
         byStatus: [
           { $match: { $expr: created } },
@@ -207,6 +231,7 @@ export async function getOverview({ period } = {}) {
     totals: facets.totals[0]
       ? omitId(facets.totals[0])
       : { created: 0, resolved: 0, backlog: 0, unassigned: 0 },
+    incidents: facets.incidents[0] ? omitId(facets.incidents[0]) : { avoided: 0, massIncidents: 0 },
     byStatus: counts(facets.byStatus),
     byCategory: facets.byCategory.map((g) => ({ category: g._id, count: g.count })),
     byPriority: counts(facets.byPriority),

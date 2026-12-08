@@ -117,7 +117,12 @@ export default function AdminDashboardPage() {
             icon={Inbox}
             label="Tickets déclarés"
             value={data.totals.created}
-            hint={`sur ${data.period.days} jours`}
+            // US22 — doublons évités : rattachements « Je suis aussi impacté » sur la période
+            hint={
+              data.incidents.avoided
+                ? `sur ${data.period.days} jours · ${data.incidents.avoided} doublon${data.incidents.avoided > 1 ? 's' : ''} évité${data.incidents.avoided > 1 ? 's' : ''}`
+                : `sur ${data.period.days} jours`
+            }
           />
           <Kpi
             icon={CircleCheckBig}
