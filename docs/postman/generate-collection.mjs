@@ -497,6 +497,184 @@ pm.test('Erreur sur isInternal', () => pm.expect(pm.response.json().error.detail
       ],
     },
     {
+      name: '05 — Utilisateurs (US14)',
+      description:
+        "Gestion des comptes par l'administrateur. Travaille sur le compte créé au dossier 01 (jamais sur les comptes de démo) et le remet dans son état d'origine.",
+      item: [
+        req('Liste — sans token → 401', {
+          path: '/users',
+          tests: expectError(401, 'UNAUTHORIZED'),
+        }),
+        req('Liste — collaborateur → 403', {
+          path: '/users',
+          auth: 'userToken',
+          tests: expectError(403, 'FORBIDDEN'),
+        }),
+        req('Liste — technicien → 403', {
+          path: '/users',
+          auth: 'techToken',
+          tests: expectError(403, 'FORBIDDEN'),
+        }),
+        req('Liste — admin', {
+          path: '/users?limit=5',
+          auth: 'adminToken',
+          tests: `const { users, pagination } = pm.response.json();
+pm.test('200 + liste paginée', () => {
+  pm.response.to.have.status(200);
+  pm.expect(users).to.be.an('array').that.is.not.empty;
+  pm.expect(users.length).to.be.at.most(5);
+  pm.expect(pagination.limit).to.eql(5);
+  pm.expect(pagination.total).to.be.at.least(users.length);
+});
+pm.test('Aucun mot de passe renvoyé', () => pm.expect(users.every((u) => !('password' in u))).to.eql(true));`,
+        }),
+        req('Recherche par email', {
+          path: '/users?q={{userEmail}}',
+          auth: 'adminToken',
+          tests: `const { users } = pm.response.json();
+pm.test('200 + le compte créé au dossier 01', () => {
+  pm.response.to.have.status(200);
+  pm.expect(users.map((u) => u._id)).to.include(pm.collectionVariables.get('userId'));
+});`,
+        }),
+        req('Filtre rôle technicien', {
+          path: '/users?role=technician',
+          auth: 'adminToken',
+          tests: `pm.test('200 + uniquement des techniciens', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().users.every((u) => u.role === 'technician')).to.eql(true);
+});`,
+        }),
+        req('Filtres invalides → 400', {
+          path: '/users?role=boss&status=x',
+          auth: 'adminToken',
+          tests: `${expectError(400, 'VALIDATION_ERROR')}
+pm.test('Détail sur role et status', () => {
+  pm.expect(pm.response.json().error.details).to.have.property('role');
+  pm.expect(pm.response.json().error.details).to.have.property('status');
+});`,
+        }),
+        req('Filtre répété → 400', {
+          path: '/users?role=user&role=admin',
+          auth: 'adminToken',
+          description:
+            'Un paramètre répété arrive en tableau : refusé, comme sur les autres listes.',
+          tests: expectError(400, 'VALIDATION_ERROR'),
+        }),
+        req('Promouvoir technicien', {
+          method: 'PATCH',
+          path: '/users/{{userId}}',
+          auth: 'adminToken',
+          body: { role: 'technician' },
+          tests: `pm.test('200 + rôle technicien', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().user.role).to.eql('technician');
+});`,
+        }),
+        req('Admin — assigner un ticket au nouveau technicien', {
+          method: 'PATCH',
+          path: '/tickets/{{commentTicketId}}/assign',
+          auth: 'adminToken',
+          body: { assignedTo: '{{userId}}' },
+          tests: `pm.test('200 + assigné', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().ticket.assignedTo._id).to.eql(pm.collectionVariables.get('userId'));
+});`,
+        }),
+        req('Rétrograder un technicien qui a des tickets à traiter → 409', {
+          method: 'PATCH',
+          path: '/users/{{userId}}',
+          auth: 'adminToken',
+          body: { role: 'user' },
+          description:
+            'Ses tickets resteraient « pris en charge » sans personne pour agir : l’admin les réassigne d’abord.',
+          tests: `${expectError(409, 'HAS_ACTIVE_TICKETS')}
+pm.test('Nombre de tickets dans le détail', () => pm.expect(pm.response.json().error.details.activeTickets).to.eql(1));`,
+        }),
+        req('Désactiver un technicien qui a des tickets à traiter → 409', {
+          method: 'PATCH',
+          path: '/users/{{userId}}',
+          auth: 'adminToken',
+          body: { isActive: false },
+          tests: expectError(409, 'HAS_ACTIVE_TICKETS'),
+        }),
+        req('Admin — désassigner le ticket', {
+          method: 'PATCH',
+          path: '/tickets/{{commentTicketId}}/assign',
+          auth: 'adminToken',
+          body: { assignedTo: null },
+          tests: `pm.test('200 + plus d’assigné', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().ticket.assignedTo).to.eql(null);
+});`,
+        }),
+        req('Désactiver le compte (RG8)', {
+          method: 'PATCH',
+          path: '/users/{{userId}}',
+          auth: 'adminToken',
+          body: { isActive: false },
+          tests: `pm.test('200 + isActive = false', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().user.isActive).to.eql(false);
+});`,
+        }),
+        req('Compte désactivé → connexion refusée', {
+          method: 'POST',
+          path: '/auth/login',
+          body: { email: '{{userEmail}}', password: 'Secret123' },
+          tests: `pm.test('403', () => pm.response.to.have.status(403));`,
+        }),
+        req('Réactiver et remettre collaborateur', {
+          method: 'PATCH',
+          path: '/users/{{userId}}',
+          auth: 'adminToken',
+          body: { isActive: true, role: 'user' },
+          tests: `const { user } = pm.response.json();
+pm.test('200 + compte actif, rôle user', () => {
+  pm.response.to.have.status(200);
+  pm.expect(user.isActive).to.eql(true);
+  pm.expect(user.role).to.eql('user');
+});`,
+        }),
+        req('Corps vide → 400', {
+          method: 'PATCH',
+          path: '/users/{{userId}}',
+          auth: 'adminToken',
+          body: {},
+          tests: expectError(400, 'VALIDATION_ERROR'),
+        }),
+        req('isActive en chaîne "false" → 400', {
+          method: 'PATCH',
+          path: '/users/{{userId}}',
+          auth: 'adminToken',
+          body: { isActive: 'false' },
+          tests: `${expectError(400, 'VALIDATION_ERROR')}
+pm.test('Erreur sur isActive', () => pm.expect(pm.response.json().error.details).to.have.property('isActive'));`,
+        }),
+        req('Compte inexistant → 404', {
+          method: 'PATCH',
+          path: '/users/000000000000000000000000',
+          auth: 'adminToken',
+          body: { role: 'user' },
+          tests: expectError(404, 'NOT_FOUND'),
+        }),
+        req('Admin qui se rétrograde → 409', {
+          method: 'PATCH',
+          path: '/users/{{adminId}}',
+          auth: 'adminToken',
+          body: { role: 'user' },
+          tests: expectError(409, 'SELF_LOCKOUT'),
+        }),
+        req('Admin qui se désactive → 409', {
+          method: 'PATCH',
+          path: '/users/{{adminId}}',
+          auth: 'adminToken',
+          body: { isActive: false },
+          tests: expectError(409, 'SELF_LOCKOUT'),
+        }),
+      ],
+    },
+    {
       name: '06 — Mes tickets (US03)',
       description:
         'Liste du collaborateur créé au dossier 01 (il a déclaré des tickets aux dossiers 02 et 04). RG1 : il ne voit que les siens, du plus récent au plus ancien.',
@@ -914,6 +1092,81 @@ pm.test('200 + lue, compteur décrémenté', () => {
   pm.response.to.have.status(200);
   pm.expect(pm.response.json().notifications).to.be.empty;
   pm.expect(pm.response.json().unreadCount).to.eql(0);
+});`,
+        }),
+      ],
+    },
+    {
+      name: '11 — Statistiques (US10)',
+      description:
+        'Tableau de bord administrateur : un seul pipeline d’agrégation ($facet) sur des jours calendaires Europe/Paris. Réservé à l’administrateur ; la période est 7, 30 ou 90 jours (30 par défaut), hebdomadaire au-delà de 31 jours.',
+      item: [
+        req('Vue d’ensemble — sans token → 401', {
+          path: '/stats/overview',
+          tests: expectError(401, 'UNAUTHORIZED'),
+        }),
+        req('Demandeur → 403', {
+          path: '/stats/overview',
+          auth: 'userToken',
+          tests: expectError(403, 'FORBIDDEN'),
+        }),
+        req('Technicien → 403', {
+          path: '/stats/overview',
+          auth: 'techToken',
+          description: 'Les indicateurs de pilotage sont réservés à l’administrateur.',
+          tests: expectError(403, 'FORBIDDEN'),
+        }),
+        req('Période invalide → 400', {
+          path: '/stats/overview?period=14',
+          auth: 'adminToken',
+          tests: `${expectError(400, 'VALIDATION_ERROR')}
+pm.test('Détail sur period', () => pm.expect(pm.response.json().error.details).to.have.property('period'));`,
+        }),
+        req('Période répétée → 400', {
+          path: '/stats/overview?period=7&period=30',
+          auth: 'adminToken',
+          tests: expectError(400, 'VALIDATION_ERROR'),
+        }),
+        req('Administrateur — 30 jours (défaut)', {
+          path: '/stats/overview',
+          auth: 'adminToken',
+          tests: `const body = pm.response.json();
+pm.test('200 + période de 30 jours, granularité quotidienne', () => {
+  pm.response.to.have.status(200);
+  pm.expect(body.period.days).to.eql(30);
+  pm.expect(body.granularity).to.eql('day');
+  pm.expect(body.timeline).to.have.length(30);
+});
+pm.test('Courbe cohérente avec les totaux', () => {
+  const sum = (key) => body.timeline.reduce((n, p) => n + p[key], 0);
+  pm.expect(sum('created')).to.eql(body.totals.created);
+  pm.expect(sum('resolved')).to.eql(body.totals.resolved);
+});
+pm.test('Répartitions cohérentes', () => {
+  const sum = (list) => list.reduce((n, x) => n + x.count, 0);
+  pm.expect(sum(body.byCategory)).to.eql(body.totals.created);
+  pm.expect(body.totals.unassigned).to.be.at.most(body.totals.backlog);
+});
+pm.test('Charge du support sans donnée sensible', () => {
+  pm.expect(body.workload).to.be.an('array').that.is.not.empty;
+  body.workload.forEach((w) => {
+    pm.expect(w.user).to.not.have.property('password');
+    pm.expect(w.total).to.eql(w.open + w.in_progress + w.waiting_user);
+  });
+});`,
+        }),
+        req('Administrateur — 90 jours (hebdomadaire)', {
+          path: '/stats/overview?period=90',
+          auth: 'adminToken',
+          tests: `const body = pm.response.json();
+pm.test('200 + granularité hebdomadaire', () => {
+  pm.response.to.have.status(200);
+  pm.expect(body.period.days).to.eql(90);
+  pm.expect(body.granularity).to.eql('week');
+  pm.expect(body.timeline.length).to.be.within(13, 14);
+});
+pm.test('Semaines alignées sur le lundi', () => {
+  body.timeline.slice(1).forEach((p) => pm.expect(new Date(p.date + 'T12:00:00Z').getUTCDay()).to.eql(1));
 });`,
         }),
       ],

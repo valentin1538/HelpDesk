@@ -11,6 +11,7 @@ import TechQueuePage from './pages/TechQueuePage.jsx';
 import AdminDashboardPage from './pages/AdminDashboardPage.jsx';
 import NotFoundPage from './pages/NotFoundPage.jsx';
 import StyleguidePage from './pages/StyleguidePage.jsx';
+import AdminUsersPage from './pages/AdminUsersPage.jsx';
 
 export default function App() {
   return (
@@ -29,6 +30,7 @@ export default function App() {
           </Route>
           <Route element={<ProtectedRoute roles={['admin']} />}>
             <Route path="admin" element={<AdminDashboardPage />} />
+            <Route path="admin/users" element={<AdminUsersPage />} />
           </Route>
         </Route>
       </Route>

@@ -186,6 +186,24 @@ check(
   'après ticket:leave, plus de ticket:updated (le support continue de les recevoir)',
 );
 
+// US14 — un compte désactivé perd immédiatement sa connexion temps réel
+const pierreId = (await api('GET', '/users?q=pierre@helpdesk.test', tAdmin)).data.users[0]._id;
+const kicked = new Promise((resolve) => sPierre.once('disconnect', resolve));
+await api('PATCH', `/users/${pierreId}`, tAdmin, { isActive: false });
+check(
+  (await Promise.race([kicked.then(() => true), wait(1000).then(() => false)])) === true,
+  'compte désactivé : connexion temps réel coupée (US14)',
+);
+await connect(tPierre).then(
+  () => check(false, 'compte désactivé : reconnexion refusée'),
+  (e) =>
+    check(
+      e.message === 'Compte introuvable ou désactivé',
+      'compte désactivé : reconnexion refusée',
+    ),
+);
+await api('PATCH', `/users/${pierreId}`, tAdmin, { isActive: true });
+
 [sAdmin, sKarim, sSophie, sPierre].forEach((s) => s.close());
 console.log(fails ? `${fails} ÉCHEC(S)` : 'Tous les contrôles passent');
 process.exit(fails ? 1 : 0);

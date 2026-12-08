@@ -98,7 +98,7 @@ server.listen(env.port);
 | Authentification               | **JWT** (Bearer) + **bcrypt**                                   | Stateless → compatible clustering ; même token réutilisé au handshake Socket.io                                                                                                                                                                                                                         |
 | Validation des entrées         | express-validator (ou Joi)                                      | Ne jamais faire confiance au client                                                                                                                                                                                                                                                                     |
 | Sécurité HTTP                  | helmet, cors (origine du front), express-rate-limit sur `/auth` | Bonnes pratiques de base                                                                                                                                                                                                                                                                                |
-| Graphiques                     | Recharts                                                        | Simple à intégrer en React                                                                                                                                                                                                                                                                              |
+| Graphiques                     | SVG maison (React)                                              | Prévu : Recharts. Finalement 3 composants SVG légers (`components/stats/`) : aucune dépendance (~100 ko évités), couleurs reprises des variables du thème clair/sombre, info-bulle au clavier et vue tableau pour l'accessibilité                                                                       |
 | Configuration                  | dotenv                                                          | Secrets hors du dépôt                                                                                                                                                                                                                                                                                   |
 | Environnement de développement | **Docker + Docker Compose** (image `node:20-alpine`, `mongo:8`) | Environnement **identique** pour toute l'équipe (version de Node, dépendances installées par `npm ci` depuis le lockfile, version de MongoDB) ; démarrage complet en une commande, y compris pour le jury ; préfigure le déploiement conteneurisé et la montée en charge (plusieurs instances `server`) |
 | Monorepo                       | npm workspaces (`server`, `client`)                             | Un seul `package-lock.json`, une commande pour tout installer / lancer                                                                                                                                                                                                                                  |
@@ -403,6 +403,8 @@ erDiagram
 | tickets       | `{ createdBy: 1, createdAt: -1 }`               | « Mes tickets »                                                                     |
 | tickets       | `{ status: 1, priorityRank: -1, createdAt: 1 }` | file technicien : filtrée par statut, la plus urgente puis la plus ancienne d'abord |
 | tickets       | `{ assignedTo: 1, status: 1 }`                  | « mes tickets assignés », charge par technicien                                     |
+| tickets       | `{ createdAt: -1 }`                             | statistiques (US10) : tickets déclarés sur la période                               |
+| tickets       | `{ resolvedAt: -1 }`                            | statistiques (US10) : tickets résolus sur la période                                |
 | comments      | `{ ticket: 1, createdAt: 1 }`                   | fil du ticket                                                                       |
 | notifications | `{ recipient: 1, read: 1, createdAt: -1 }`      | onglet « Non lues » et compteur du badge (US15)                                     |
 | notifications | `{ recipient: 1, createdAt: -1 }`               | onglet « Toutes » : sans filtre sur `read`, l'index précédent ne couvre plus le tri |
@@ -607,12 +609,22 @@ stateDiagram-v2
 - **Assignation par l'admin** : `PATCH /tickets/:id/assign` (US05) — règles inchangées (membre actif du support, ticket non fermé, historisé). Nouveauté US11 : le membre à qui **un autre** assigne le ticket reçoit une notification `ticket_assigned` (« Nathalie vous a assigné HD-0016 « … » ») ; pas de notification quand on se l'assigne soi-même, ni quand l'assigné ne change pas. Elle est affichée par le centre de notifications (US15). Si son enregistrement échoue, l'assignation (déjà enregistrée) reste valide et l'erreur est journalisée.
 - **Côté client** : sélecteur « Assigné à » dans le panneau Gestion (admin, ticket non fermé) ; filtre « Équipe support » dans la file (US04).
 
-### Utilisateurs (admin)
+### Utilisateurs (US14, admin)
 
-| Méthode | Route        | Accès | Description          |
-| ------- | ------------ | ----- | -------------------- |
-| GET     | `/users`     | admin | Liste                |
-| PATCH   | `/users/:id` | admin | `{ role, isActive }` |
+| Méthode | Route        | Accès | Description                                                                                                                        |
+| ------- | ------------ | ----- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| GET     | `/users`     | admin | `?q=` (prénom, nom, email), `role`, `status=active\|inactive`, `page`, `limit` (≤ 50) → `{ users, pagination }`, sans mot de passe |
+| PATCH   | `/users/:id` | admin | `{ role?, isActive? }` (au moins un des deux, `isActive` booléen strict) → `{ user }`                                              |
+
+Un compte est **désactivé, jamais supprimé** (RG8) : ses tickets et messages gardent leurs références. Garde-fous :
+
+| Cas                                                                                          | Réponse                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L'admin se retire ses droits ou se désactive                                                 | 409 `SELF_LOCKOUT`                                                                                                                                          |
+| Dernier administrateur actif retiré                                                          | 409 `LAST_ADMIN` (défense en profondeur)                                                                                                                    |
+| Membre du support qui quitte le support ou est désactivé alors qu'il a des tickets à traiter | 409 `HAS_ACTIVE_TICKETS` + `details.activeTickets` : l'admin les réassigne d'abord (US11), sinon ils resteraient « pris en charge » sans personne pour agir |
+
+Après un changement de rôle ou d'état, les connexions Socket.io du compte sont coupées (`disconnectUser`) : à la reconnexion, le handshake recharge le compte (rooms du nouveau rôle, refus si désactivé). Côté REST, `authenticate` recharge déjà le compte à chaque requête.
 
 ### Notifications (US15)
 
@@ -638,12 +650,11 @@ Côté client : cloche dans la barre supérieure (badge des non lues), panneau a
 
 ### Statistiques (admin)
 
-| Méthode | Route                       | Description                                      |
-| ------- | --------------------------- | ------------------------------------------------ |
-| GET     | `/stats/overview`           | Nb de tickets par statut et par priorité         |
-| GET     | `/stats/by-category`        | Volume + délai moyen de résolution par catégorie |
-| GET     | `/stats/technicians`        | Tickets ouverts / résolus par technicien         |
-| GET     | `/stats/timeline?from=&to=` | Tickets créés / résolus par jour                 |
+| Méthode | Route                              | Description                                                                                       |
+| ------- | ---------------------------------- | ------------------------------------------------------------------------------------------------- |
+| GET     | `/stats/overview?period=7\|30\|90` | Tableau de bord complet en une requête (voir §6) ; `period` = 30 par défaut, autre valeur → `400` |
+
+Réservé à l'administrateur (`401` sans token, `403` technicien ou collaborateur). Les routes prévues séparément (`overview`, `by-category`, `technicians`, `timeline`) sont regroupées : la page les affiche ensemble, une seule requête évite quatre allers-retours et quatre parcours de la collection.
 
 Codes : `200` OK · `201` créé · `400` validation · `401` non authentifié · `403` interdit · `404` introuvable · `409` conflit (email existant, transition invalide).
 
@@ -699,7 +710,7 @@ Socket.io partage le serveur HTTP de l'API (même port ; en développement, Vite
 
 `ticket:changed` ne transporte qu'un identifiant : les listes sont paginées, filtrées et triées côté serveur, le client les recharge donc (regroupement sur 400 ms, sans état « chargement »). Le détail, lui, reçoit le ticket complet avec le même format que `GET /api/tickets/:id`.
 
-**Tests :** `npm run test:realtime` (script `server/scripts/realtime-check.mjs`) — 23 contrôles sur une base de démonstration : handshake refusé sans token, rooms et RG1, RG6, chaque événement (dont les notifications) reçu par les bonnes personnes et seulement elles.
+**Tests :** `npm run test:realtime` (script `server/scripts/realtime-check.mjs`) — 25 contrôles sur une base de démonstration : handshake refusé sans token, rooms et RG1, RG6, chaque événement (dont les notifications) reçu par les bonnes personnes et seulement elles, coupure de la connexion d’un compte désactivé (US14).
 
 ## 6. Exploitation statistique (Aggregation Pipeline)
 
@@ -721,7 +732,21 @@ Ticket.aggregate([
 ]);
 ```
 
-Autres pipelines prévus : `$group` par statut/priorité (`$facet` pour tout en une requête), charge par technicien (`$match` statut ouvert → `$group` par `assignedTo` → `$lookup` users), timeline (`$dateToString` par jour).
+**Implémentation (US10)** — `server/src/services/statsService.js`, deux agrégations par affichage du tableau de bord :
+
+1. **`Ticket.aggregate`** : un `$match` ne garde que les tickets utiles à la période (`createdAt ≥ from` **ou** `resolvedAt ≥ from` **ou** statut à traiter), puis un **`$facet`** calcule tout en un seul parcours :
+   - `totals` : déclarés, résolus, à traiter, non assignés ;
+   - `byStatus`, `byCategory`, `byPriority` : répartition des tickets déclarés ;
+   - `resolution` et `resolutionByCategory` : délai de résolution, **moyenne et médiane** (`$median`, `method: 'approximate'`, MongoDB 7+) — la médiane résiste aux quelques tickets restés ouverts des semaines ;
+   - `firstResponse` : délai de première prise en charge ;
+   - `createdPerDay`, `resolvedPerDay` : `$dateToString` avec `timezone: 'Europe/Paris'`.
+2. **`User.aggregate`** : membres actifs du support → `$lookup` des tickets à traiter qu'ils ont en charge (servi par `{ assignedTo, status }`) → décompte par statut. Partir des utilisateurs affiche aussi ceux qui n'ont aucun ticket.
+
+**Période** : 7, 30 ou 90 **jours calendaires de Paris** (aujourd'hui compris), et non « maintenant − N × 24 h » : sinon le premier jour de la courbe serait partiel et le total de la courbe différerait de l'indicateur. Les jours sans ticket sont complétés à 0 côté serveur ; au-delà de 31 jours, la courbe passe **à la semaine** (lundi) pour rester lisible.
+
+**Index** : `explain()` sur la base de démonstration (`--history`, ~170 tickets) : le `$or` est servi par **trois `IXSCAN`** (`createdAt`, `resolvedAt`, `status`), aucun `COLLSCAN`. Un index **partiel** sur `resolvedAt` (`$type: 'date'`) n'était pas retenu par le planificateur pour `resolvedAt ≥ from` : index complet.
+
+**Temps réel** : la page se recharge (anti-rebond 1,5 s) à chaque `ticket:changed` de la room `staff` — les indicateurs suivent l'activité sans rechargement manuel.
 
 ## 7. Montée en charge (réflexion)
 
