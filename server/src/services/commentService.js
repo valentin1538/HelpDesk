@@ -1,4 +1,5 @@
 import { Comment } from '../models/index.js';
+import { emitCommentCreated } from '../socket/emitters.js';
 import { AppError } from '../utils/AppError.js';
 import { USER_PUBLIC_FIELDS, findTicketForUser, isStaff } from './ticketAccess.js';
 
@@ -64,5 +65,7 @@ export async function createComment(ticketId, { content, isInternal }, actor) {
     isInternal: isStaff(actor) && isInternal === true, // seul le booléen true crée une note interne
   });
 
-  return comment.populate({ path: 'author', select: USER_PUBLIC_FIELDS });
+  await comment.populate({ path: 'author', select: USER_PUBLIC_FIELDS });
+  emitCommentCreated(comment); // US07 — affiché en direct chez les participants (RG6 respectée)
+  return comment;
 }
