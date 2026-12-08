@@ -31,7 +31,6 @@ export default function App() {
           <Route element={<ProtectedRoute roles={['admin']} />}>
             <Route path="admin" element={<AdminDashboardPage />} />
             <Route path="admin/users" element={<AdminUsersPage />} />
-            ```[cite: 1]
           </Route>
         </Route>
       </Route>

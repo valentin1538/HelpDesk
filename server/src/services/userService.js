@@ -1,4 +1,6 @@
-import { User } from '../models/index.js';
+import { STAFF_ROLES, Ticket, User } from '../models/index.js';
+import { disconnectUser } from '../socket/index.js';
+import { ACTIVE_STATUSES } from './ticketService.js';
 import { AppError } from '../utils/AppError.js';
 
 const DEFAULT_LIMIT = 20;
@@ -47,8 +49,16 @@ export async function listUsers({ q, role, status, page, limit } = {}) {
 /**
  * US14 — Modifier le rôle ou l'état d'un compte (administrateur).
  * On désactive plutôt que supprimer (RG8) : les tickets et commentaires gardent leurs références.
- * Garde-fous : un admin ne peut pas se retirer ses propres droits ni se désactiver,
- * et l'application garde toujours au moins un administrateur actif.
+ * Garde-fous :
+ *  - un admin ne peut pas se retirer ses propres droits ni se désactiver (SELF_LOCKOUT) ;
+ *  - l'application garde au moins un administrateur actif (LAST_ADMIN). Défense en profondeur :
+ *    l'auteur de la requête étant lui-même un admin actif, ce cas ne survient que si un autre
+ *    administrateur a été modifié entre-temps ;
+ *  - un membre du support qui a encore des tickets à traiter ne peut ni quitter le support ni être
+ *    désactivé (HAS_ACTIVE_TICKETS) : ses tickets resteraient « pris en charge » sans personne pour
+ *    agir. L'admin les réassigne d'abord (US11).
+ * Après un changement de rôle ou d'état, les connexions temps réel du compte sont coupées :
+ * à la reconnexion, le handshake recharge le compte (rooms selon le nouveau rôle, refus si désactivé).
  */
 export async function updateUser(userId, { role, isActive }, actor) {
   const user = await User.findById(userId);
@@ -74,8 +84,30 @@ export async function updateUser(userId, { role, isActive }, actor) {
     }
   }
 
+  const leavesSupport =
+    STAFF_ROLES.includes(user.role) &&
+    ((role !== undefined && !STAFF_ROLES.includes(role)) || isActive === false);
+  if (leavesSupport) {
+    const activeTickets = await Ticket.countDocuments({
+      assignedTo: user._id,
+      status: { $in: ACTIVE_STATUSES },
+    });
+    if (activeTickets > 0) {
+      throw new AppError(
+        409,
+        'HAS_ACTIVE_TICKETS',
+        `${user.firstName} ${user.lastName} a encore ${activeTickets} ticket${activeTickets > 1 ? 's' : ''} à traiter : réassignez-les avant de modifier ce compte`,
+        { activeTickets },
+      );
+    }
+  }
+
+  const changed =
+    (role !== undefined && role !== user.role) ||
+    (isActive !== undefined && isActive !== user.isActive);
   if (role !== undefined) user.role = role;
   if (isActive !== undefined) user.isActive = isActive;
   await user.save();
+  if (changed) disconnectUser(user._id);
   return user;
 }

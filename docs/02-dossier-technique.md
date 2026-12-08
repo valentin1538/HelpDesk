@@ -607,12 +607,22 @@ stateDiagram-v2
 - **Assignation par l'admin** : `PATCH /tickets/:id/assign` (US05) — règles inchangées (membre actif du support, ticket non fermé, historisé). Nouveauté US11 : le membre à qui **un autre** assigne le ticket reçoit une notification `ticket_assigned` (« Nathalie vous a assigné HD-0016 « … » ») ; pas de notification quand on se l'assigne soi-même, ni quand l'assigné ne change pas. Elle est affichée par le centre de notifications (US15). Si son enregistrement échoue, l'assignation (déjà enregistrée) reste valide et l'erreur est journalisée.
 - **Côté client** : sélecteur « Assigné à » dans le panneau Gestion (admin, ticket non fermé) ; filtre « Équipe support » dans la file (US04).
 
-### Utilisateurs (admin)
+### Utilisateurs (US14, admin)
 
-| Méthode | Route        | Accès | Description          |
-| ------- | ------------ | ----- | -------------------- |
-| GET     | `/users`     | admin | Liste                |
-| PATCH   | `/users/:id` | admin | `{ role, isActive }` |
+| Méthode | Route        | Accès | Description                                                                                                                        |
+| ------- | ------------ | ----- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| GET     | `/users`     | admin | `?q=` (prénom, nom, email), `role`, `status=active\|inactive`, `page`, `limit` (≤ 50) → `{ users, pagination }`, sans mot de passe |
+| PATCH   | `/users/:id` | admin | `{ role?, isActive? }` (au moins un des deux, `isActive` booléen strict) → `{ user }`                                              |
+
+Un compte est **désactivé, jamais supprimé** (RG8) : ses tickets et messages gardent leurs références. Garde-fous :
+
+| Cas                                                                                          | Réponse                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L'admin se retire ses droits ou se désactive                                                 | 409 `SELF_LOCKOUT`                                                                                                                                          |
+| Dernier administrateur actif retiré                                                          | 409 `LAST_ADMIN` (défense en profondeur)                                                                                                                    |
+| Membre du support qui quitte le support ou est désactivé alors qu'il a des tickets à traiter | 409 `HAS_ACTIVE_TICKETS` + `details.activeTickets` : l'admin les réassigne d'abord (US11), sinon ils resteraient « pris en charge » sans personne pour agir |
+
+Après un changement de rôle ou d'état, les connexions Socket.io du compte sont coupées (`disconnectUser`) : à la reconnexion, le handshake recharge le compte (rooms du nouveau rôle, refus si désactivé). Côté REST, `authenticate` recharge déjà le compte à chaque requête.
 
 ### Notifications (US15)
 
@@ -699,7 +709,7 @@ Socket.io partage le serveur HTTP de l'API (même port ; en développement, Vite
 
 `ticket:changed` ne transporte qu'un identifiant : les listes sont paginées, filtrées et triées côté serveur, le client les recharge donc (regroupement sur 400 ms, sans état « chargement »). Le détail, lui, reçoit le ticket complet avec le même format que `GET /api/tickets/:id`.
 
-**Tests :** `npm run test:realtime` (script `server/scripts/realtime-check.mjs`) — 23 contrôles sur une base de démonstration : handshake refusé sans token, rooms et RG1, RG6, chaque événement (dont les notifications) reçu par les bonnes personnes et seulement elles.
+**Tests :** `npm run test:realtime` (script `server/scripts/realtime-check.mjs`) — 25 contrôles sur une base de démonstration : handshake refusé sans token, rooms et RG1, RG6, chaque événement (dont les notifications) reçu par les bonnes personnes et seulement elles, coupure de la connexion d’un compte désactivé (US14).
 
 ## 6. Exploitation statistique (Aggregation Pipeline)
 

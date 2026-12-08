@@ -554,6 +554,13 @@ pm.test('Détail sur role et status', () => {
   pm.expect(pm.response.json().error.details).to.have.property('status');
 });`,
         }),
+        req('Filtre répété → 400', {
+          path: '/users?role=user&role=admin',
+          auth: 'adminToken',
+          description:
+            'Un paramètre répété arrive en tableau : refusé, comme sur les autres listes.',
+          tests: expectError(400, 'VALIDATION_ERROR'),
+        }),
         req('Promouvoir technicien', {
           method: 'PATCH',
           path: '/users/{{userId}}',
@@ -562,6 +569,43 @@ pm.test('Détail sur role et status', () => {
           tests: `pm.test('200 + rôle technicien', () => {
   pm.response.to.have.status(200);
   pm.expect(pm.response.json().user.role).to.eql('technician');
+});`,
+        }),
+        req('Admin — assigner un ticket au nouveau technicien', {
+          method: 'PATCH',
+          path: '/tickets/{{commentTicketId}}/assign',
+          auth: 'adminToken',
+          body: { assignedTo: '{{userId}}' },
+          tests: `pm.test('200 + assigné', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().ticket.assignedTo._id).to.eql(pm.collectionVariables.get('userId'));
+});`,
+        }),
+        req('Rétrograder un technicien qui a des tickets à traiter → 409', {
+          method: 'PATCH',
+          path: '/users/{{userId}}',
+          auth: 'adminToken',
+          body: { role: 'user' },
+          description:
+            'Ses tickets resteraient « pris en charge » sans personne pour agir : l’admin les réassigne d’abord.',
+          tests: `${expectError(409, 'HAS_ACTIVE_TICKETS')}
+pm.test('Nombre de tickets dans le détail', () => pm.expect(pm.response.json().error.details.activeTickets).to.eql(1));`,
+        }),
+        req('Désactiver un technicien qui a des tickets à traiter → 409', {
+          method: 'PATCH',
+          path: '/users/{{userId}}',
+          auth: 'adminToken',
+          body: { isActive: false },
+          tests: expectError(409, 'HAS_ACTIVE_TICKETS'),
+        }),
+        req('Admin — désassigner le ticket', {
+          method: 'PATCH',
+          path: '/tickets/{{commentTicketId}}/assign',
+          auth: 'adminToken',
+          body: { assignedTo: null },
+          tests: `pm.test('200 + plus d’assigné', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().ticket.assignedTo).to.eql(null);
 });`,
         }),
         req('Désactiver le compte (RG8)', {

@@ -1,13 +1,6 @@
-import { useEffect, useState } from 'react';
-import {
-  ChevronLeft,
-  ChevronRight,
-  CircleAlert,
-  Search,
-  UserCheck,
-  UserX,
-  Users,
-} from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { CircleAlert, Search, UserCheck, UserX, Users } from 'lucide-react';
+import { useSearchParams } from 'react-router';
 import { listUsers, updateUser } from '../api/users.js';
 import Avatar from '../components/ui/Avatar.jsx';
 import Badge from '../components/ui/Badge.jsx';
@@ -15,6 +8,7 @@ import Button from '../components/ui/Button.jsx';
 import Card from '../components/ui/Card.jsx';
 import EmptyState from '../components/ui/EmptyState.jsx';
 import PageHeader from '../components/ui/PageHeader.jsx';
+import Pagination from '../components/ui/Pagination.jsx';
 import { ROLE_LABELS } from '../constants/labels.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { fullName } from '../utils/format.js';
@@ -26,8 +20,39 @@ const ROLES = ['user', 'technician', 'admin'];
 // US14 — Gestion des utilisateurs (administrateur)
 export default function AdminUsersPage() {
   const { user: me } = useAuth();
-  const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState({ q: '', role: '', status: '', page: 1 });
+  // Filtres dans l'URL, comme les autres listes : la vue survit au rechargement et au retour arrière
+  const [params, setParams] = useSearchParams();
+  const filters = {
+    q: params.get('q') ?? '',
+    role: params.get('role') ?? '',
+    status: params.get('status') ?? '',
+    page: Number.parseInt(params.get('page'), 10) || 1,
+  };
+  const query = JSON.stringify(filters);
+  const updateFilters = useCallback(
+    (changes) =>
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          if (!('page' in changes)) next.delete('page'); // un nouveau filtre ramène à la page 1
+          for (const [key, value] of Object.entries(changes)) {
+            if (value === '' || (key === 'page' && value <= 1)) next.delete(key);
+            else next.set(key, String(value));
+          }
+          return next;
+        },
+        { replace: true },
+      ),
+    [setParams],
+  );
+
+  const [search, setSearch] = useState(filters.q);
+  // Si l'URL change d'ailleurs (retour arrière), le champ de recherche suit
+  const [syncedQ, setSyncedQ] = useState(filters.q);
+  if (syncedQ !== filters.q) {
+    setSyncedQ(filters.q);
+    setSearch(filters.q);
+  }
   const [data, setData] = useState(null); // { users, pagination }
   const [error, setError] = useState(null);
   const [pending, setPending] = useState(null); // id du compte en cours de modification
@@ -35,17 +60,14 @@ export default function AdminUsersPage() {
 
   // La recherche part 300 ms après la dernière frappe (évite une requête par lettre)
   useEffect(() => {
-    const timer = setTimeout(() => {
-      setFilters((current) =>
-        current.q === search ? current : { ...current, q: search, page: 1 },
-      );
-    }, 300);
+    if (search === filters.q) return undefined;
+    const timer = setTimeout(() => updateFilters({ q: search }), 300);
     return () => clearTimeout(timer);
-  }, [search]);
+  }, [search, filters.q, updateFilters]);
 
   useEffect(() => {
     let cancelled = false;
-    listUsers(filters)
+    listUsers(JSON.parse(query))
       .then((result) => {
         if (cancelled) return;
         setData(result);
@@ -55,10 +77,9 @@ export default function AdminUsersPage() {
     return () => {
       cancelled = true;
     };
-  }, [filters]);
+  }, [query]);
 
-  const setFilter = (name) => (event) =>
-    setFilters((current) => ({ ...current, [name]: event.target.value, page: 1 }));
+  const setFilter = (name) => (event) => updateFilters({ [name]: event.target.value });
 
   async function change(target, changes) {
     setPending(target._id);
@@ -75,8 +96,6 @@ export default function AdminUsersPage() {
       setPending(null);
     }
   }
-
-  const pagination = data?.pagination;
 
   return (
     <>
@@ -144,10 +163,11 @@ export default function AdminUsersPage() {
               <thead>
                 <tr>
                   <th scope="col">Utilisateur</th>
-                  <th scope="col">Service</th>
                   <th scope="col">Rôle</th>
                   <th scope="col">État</th>
-                  <th scope="col">Créé le</th>
+                  <th scope="col" className="col-wide">
+                    Créé le
+                  </th>
                   <th scope="col">
                     <span className="sr-only">Actions</span>
                   </th>
@@ -165,7 +185,10 @@ export default function AdminUsersPage() {
                           <span>
                             {fullName(u)}
                             {isMe && <Badge tone="accent">Vous</Badge>}
-                            <span className="person-role">{u.email}</span>
+                            <span className="person-role">
+                              {u.email}
+                              {u.department && ` · ${u.department}`}
+                            </span>
                           </span>
                         </span>
                         {rowError?.id === u._id && (
@@ -175,7 +198,6 @@ export default function AdminUsersPage() {
                           </span>
                         )}
                       </td>
-                      <td>{u.department || <span className="text-secondary">—</span>}</td>
                       <td>
                         <select
                           className="input input-compact"
@@ -197,7 +219,7 @@ export default function AdminUsersPage() {
                           {u.isActive ? 'Actif' : 'Désactivé'}
                         </Badge>
                       </td>
-                      <td className="cell-nowrap">{formatDate(u.createdAt)}</td>
+                      <td className="cell-nowrap col-wide">{formatDate(u.createdAt)}</td>
                       <td className="cell-actions">
                         {!isMe && (
                           <Button
@@ -220,31 +242,11 @@ export default function AdminUsersPage() {
           </div>
         )}
 
-        {pagination && pagination.totalPages > 1 && (
-          <nav className="pagination" aria-label="Pagination">
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={ChevronLeft}
-              disabled={pagination.page <= 1}
-              onClick={() => setFilters((c) => ({ ...c, page: c.page - 1 }))}
-            >
-              Précédent
-            </Button>
-            <span className="text-secondary">
-              Page {pagination.page} sur {pagination.totalPages} · {pagination.total} comptes
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={pagination.page >= pagination.totalPages}
-              onClick={() => setFilters((c) => ({ ...c, page: c.page + 1 }))}
-            >
-              Suivant
-              <ChevronRight size={16} aria-hidden="true" />
-            </Button>
-          </nav>
-        )}
+        <Pagination
+          pagination={data?.pagination}
+          noun="comptes"
+          onChange={(page) => updateFilters({ page })}
+        />
       </Card>
     </>
   );
