@@ -537,7 +537,7 @@ Réponse `200 { tickets, pagination: { page, limit, total, totalPages }, counts 
 | Résolu     | **Fermer le ticket**, Rouvrir         | **Confirmer la résolution**, Le problème persiste |
 | Fermé      | —                                     | —                                                 |
 
-« M'assigner » est aussi proposé au support quand le ticket n'est pas fermé (technicien : ticket libre ; admin : ticket assigné à un autre). L'assignation à un collègue par l'admin relève d'US11.
+« M'assigner » est aussi proposé au support quand le ticket n'est pas fermé (technicien : ticket libre ; admin : ticket assigné à un autre). L'admin assigne aussi le ticket à n'importe quel membre actif du support grâce au sélecteur « Assigné à » du panneau (US11, ci-dessous).
 
 **Détail du cycle de vie (US05)** — routes dans `routes/ticketWorkflowRoutes.js`, règles dans `services/ticketWorkflowService.js`.
 
@@ -586,12 +586,23 @@ stateDiagram-v2
 - **404 plutôt que 403** pour un ticket d'un autre utilisateur : réutilisation de `findTicketForUser` (RG1), comme pour le détail et le cycle de vie.
 - **Côté client** (`components/tickets/CommentThread.jsx`) : le formulaire est remplacé par un message quand le ticket est fermé, et la case « Note interne » n'est proposée qu'au support. Le serveur reste la référence.
 
+### Équipe du support (US11)
+
+| Méthode | Route    | Accès              | Description                                                                                    |
+| ------- | -------- | ------------------ | ---------------------------------------------------------------------------------------------- |
+| GET     | `/staff` | technicien / admin | Membres **actifs** du support `{ staff: [{ _id, firstName, lastName, role, activeTickets }] }` |
+
+- **Route propre à US11**, distincte de `/users` (US14, gestion des comptes, admin seul) : le sélecteur d'assignation et le filtre de la file n'ont besoin que de l'équipe, pas des comptes. Un collaborateur reçoit `403`.
+- `activeTickets` : nombre de tickets à traiter (ouverts, en cours, en attente) assignés au membre, calculé par une agrégation — l'admin voit la charge de chacun avant d'assigner (« Karim Benali (3 en charge) »). Ni email ni mot de passe renvoyés.
+- **Assignation par l'admin** : `PATCH /tickets/:id/assign` (US05) — règles inchangées (membre actif du support, ticket non fermé, historisé). Nouveauté US11 : le membre à qui **un autre** assigne le ticket reçoit une notification `ticket_assigned` (« Nathalie vous a assigné HD-0016 « … » ») ; pas de notification quand on se l'assigne soi-même, ni quand l'assigné ne change pas. Elle sera affichée par le centre de notifications (US15). Si son enregistrement échoue, l'assignation (déjà enregistrée) reste valide et l'erreur est journalisée.
+- **Côté client** : sélecteur « Assigné à » dans le panneau Gestion (admin, ticket non fermé) ; filtre « Équipe support » dans la file (US04).
+
 ### Utilisateurs (admin)
 
-| Méthode | Route        | Accès                                                         | Description          |
-| ------- | ------------ | ------------------------------------------------------------- | -------------------- |
-| GET     | `/users`     | admin (tech : `?role=technician` pour la liste d'assignation) | Liste                |
-| PATCH   | `/users/:id` | admin                                                         | `{ role, isActive }` |
+| Méthode | Route        | Accès | Description          |
+| ------- | ------------ | ----- | -------------------- |
+| GET     | `/users`     | admin | Liste                |
+| PATCH   | `/users/:id` | admin | `{ role, isActive }` |
 
 ### Notifications
 

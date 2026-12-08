@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, CircleAlert, FileSearch, RefreshCw } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { assignTicket, changeStatus, getTicket } from '../api/tickets.js';
+import AssigneeSelect from '../components/tickets/AssigneeSelect.jsx';
 import CommentThread from '../components/tickets/CommentThread.jsx';
 import PriorityBadge from '../components/tickets/PriorityBadge.jsx';
 import StatusBadge from '../components/tickets/StatusBadge.jsx';
@@ -15,6 +16,7 @@ import PageHeader from '../components/ui/PageHeader.jsx';
 import { CATEGORY_LABELS, ROLE_LABELS, STATUS_LABELS } from '../constants/labels.js';
 import { availableActions, isStaff } from '../constants/workflow.js';
 import { useAuth } from '../hooks/useAuth.js';
+import { useStaff } from '../hooks/useStaff.js';
 import { formatDateTime, formatRelative, fullName } from '../utils/format.js';
 
 /** Message d'erreur d'action en langage utilisateur (jamais de valeur technique comme « waiting_user »). */
@@ -68,6 +70,9 @@ export default function TicketDetailPage() {
   const [loadError, setLoadError] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [pending, setPending] = useState(null); // clé de l'action en cours
+  // US11 — l'admin assigne le ticket à un membre du support depuis le panneau Gestion
+  const isAdmin = user.role === 'admin';
+  const [staff, reloadStaff] = useStaff(isAdmin);
 
   const load = useCallback(async () => {
     setActionError(null);
@@ -104,6 +109,7 @@ export default function TicketDetailPage() {
           ? { ...current.people, [ticket.assignedTo._id]: ticket.assignedTo }
           : current.people,
       }));
+      if (isAdmin && action.run.type === 'assign') reloadStaff(); // charge de chacun à jour
     } catch (err) {
       setActionError(err);
     } finally {
@@ -234,7 +240,21 @@ export default function TicketDetailPage() {
               </dd>
               <dt>Assigné à</dt>
               <dd>
-                <Person person={ticket.assignedTo} />
+                {isAdmin && ticket.status !== 'closed' && staff.length > 0 ? (
+                  <AssigneeSelect
+                    ticket={ticket}
+                    staff={staff}
+                    disabled={pending !== null}
+                    onAssign={(assigneeId) =>
+                      runAction({
+                        key: 'assign-select',
+                        run: { type: 'assign', value: assigneeId },
+                      })
+                    }
+                  />
+                ) : (
+                  <Person person={ticket.assignedTo} />
+                )}
               </dd>
               <dt>Demandeur</dt>
               <dd>

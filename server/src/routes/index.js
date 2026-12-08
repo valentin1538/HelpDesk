@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { isDbConnected } from '../config/db.js';
 import authRoutes from './authRoutes.js';
 import commentRoutes from './commentRoutes.js';
+import staffRoutes from './staffRoutes.js';
 import ticketRoutes from './ticketRoutes.js';
 import ticketWorkflowRoutes from './ticketWorkflowRoutes.js';
 
@@ -15,6 +16,7 @@ router.get('/health', (req, res) => {
 
 // Montage des routes métier — UNE ligne par US pour limiter les conflits Git :
 router.use('/auth', authRoutes); // US01
+router.use('/staff', staffRoutes); // US11 (GET / : membres actifs du support)
 router.use('/tickets', ticketRoutes); // US02 (POST /), US03 / US04 (GET /), US05 (GET /:id)
 router.use('/tickets', ticketWorkflowRoutes); // US05 (PATCH /:id/status, /:id/assign)
 router.use('/tickets/:id/comments', commentRoutes); // US06 (GET /, POST /)

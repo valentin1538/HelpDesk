@@ -759,6 +759,12 @@
   min-width: 0;
   margin: 0;
 }
+/* US11 — sélecteur d'assignation (admin) dans le panneau Gestion */
+.assignee-select.input {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: var(--text-sm);
+}
 .person {
   display: inline-flex;
   align-items: center;

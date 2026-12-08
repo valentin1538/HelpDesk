@@ -660,6 +660,86 @@ pm.test('Détail sur assignedTo', () => pm.expect(pm.response.json().error.detai
         }),
       ],
     },
+    {
+      name: '08 — Assignation par l’admin (US11)',
+      description:
+        'Équipe du support (GET /staff) puis assignation du ticket du dossier 04 par l’administrateur. La notification « ticket_assigned » est enregistrée côté serveur (affichée par US15).',
+      item: [
+        req('Équipe — sans token → 401', {
+          path: '/staff',
+          tests: expectError(401, 'UNAUTHORIZED'),
+        }),
+        req('Équipe — collaborateur → 403', {
+          path: '/staff',
+          auth: 'userToken',
+          tests: expectError(403, 'FORBIDDEN'),
+        }),
+        req('Équipe — technicien', {
+          path: '/staff',
+          auth: 'techToken',
+          tests: `pm.test('200', () => pm.response.to.have.status(200));`,
+        }),
+        req('Équipe — admin', {
+          path: '/staff',
+          auth: 'adminToken',
+          tests: `const { staff } = pm.response.json();
+pm.test('200 + membres actifs du support uniquement', () => {
+  pm.response.to.have.status(200);
+  pm.expect(staff.every((m) => ['technician', 'admin'].includes(m.role))).to.eql(true);
+  pm.expect(staff.map((m) => m._id)).to.include(pm.collectionVariables.get('techId'));
+  pm.expect(staff.map((m) => m._id)).to.not.include(pm.collectionVariables.get('userId'));
+});
+pm.test('Charge de chaque membre, sans email ni mot de passe', () => {
+  staff.forEach((m) => {
+    pm.expect(m.activeTickets).to.be.a('number');
+    pm.expect(m).to.not.have.property('email');
+    pm.expect(m).to.not.have.property('password');
+  });
+});`,
+        }),
+        req('Admin — assigner au technicien', {
+          method: 'PATCH',
+          path: '/tickets/{{commentTicketId}}/assign',
+          auth: 'adminToken',
+          body: { assignedTo: '{{techId}}' },
+          tests: `const { ticket } = pm.response.json();
+pm.test('200 + assigné au technicien', () => {
+  pm.response.to.have.status(200);
+  pm.expect(ticket.assignedTo._id).to.eql(pm.collectionVariables.get('techId'));
+});
+pm.test('Historisé (entrée « assigned »)', () => {
+  const last = ticket.history.at(-1);
+  pm.expect(last.action).to.eql('assigned');
+  pm.expect(last.to).to.eql(pm.collectionVariables.get('techId'));
+  pm.expect(last.by._id).to.eql(pm.collectionVariables.get('adminId'));
+});`,
+        }),
+        req('Technicien — assigner à un collègue → 403', {
+          method: 'PATCH',
+          path: '/tickets/{{commentTicketId}}/assign',
+          auth: 'techToken',
+          body: { assignedTo: '{{adminId}}' },
+          tests: expectError(403, 'FORBIDDEN'),
+        }),
+        req('Admin — assigner à un collaborateur → 400', {
+          method: 'PATCH',
+          path: '/tickets/{{commentTicketId}}/assign',
+          auth: 'adminToken',
+          body: { assignedTo: '{{userId}}' },
+          tests: expectError(400, 'INVALID_ASSIGNEE'),
+        }),
+        req('Admin — désassigner', {
+          method: 'PATCH',
+          path: '/tickets/{{commentTicketId}}/assign',
+          auth: 'adminToken',
+          body: { assignedTo: null },
+          tests: `pm.test('200 + plus d’assigné', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().ticket.assignedTo).to.eql(null);
+});`,
+        }),
+      ],
+    },
   ],
 };
 
