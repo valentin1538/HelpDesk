@@ -74,6 +74,7 @@ const collection = {
     { key: 'commentTicketId', value: '' },
     { key: 'commentId', value: '' },
     { key: 'internalCommentId', value: '' },
+    { key: 'ticketReference', value: '' },
   ],
   event: [
     {
@@ -492,6 +493,170 @@ pm.test('Erreur sur isInternal', () => pm.expect(pm.response.json().error.detail
           auth: 'userToken',
           body: { content: 'Un dernier mot sur ce ticket fermé.' },
           tests: expectError(409, 'TICKET_CLOSED'),
+        }),
+      ],
+    },
+    {
+      name: '06 — Mes tickets (US03)',
+      description:
+        'Liste du collaborateur créé au dossier 01 (il a déclaré des tickets aux dossiers 02 et 04). RG1 : il ne voit que les siens, du plus récent au plus ancien.',
+      item: [
+        req('Liste — sans token → 401', {
+          path: '/tickets',
+          tests: expectError(401, 'UNAUTHORIZED'),
+        }),
+        req('Collaborateur — ses tickets uniquement (RG1)', {
+          path: '/tickets',
+          auth: 'userToken',
+          tests: `const { tickets, pagination, counts } = pm.response.json();
+pm.test('200 + ses tickets uniquement', () => {
+  pm.response.to.have.status(200);
+  pm.expect(tickets).to.be.an('array').that.is.not.empty;
+  pm.expect(tickets.every((t) => t.createdBy._id === pm.collectionVariables.get('userId'))).to.eql(true);
+  pm.expect(tickets.map((t) => t._id)).to.include(pm.collectionVariables.get('ticketId'));
+});
+pm.test('Du plus récent au plus ancien', () => {
+  const dates = tickets.map((t) => new Date(t.createdAt).getTime());
+  pm.expect(dates).to.eql([...dates].sort((a, b) => b - a));
+});
+pm.test('Liste légère : référence, sans description ni historique', () => {
+  pm.expect(tickets[0].reference).to.match(/^HD-\\d{4,}$/);
+  pm.expect(tickets[0]).to.not.have.property('description');
+  pm.expect(tickets[0]).to.not.have.property('history');
+});
+pm.test('Pagination + compteurs par statut (sans ceux du support)', () => {
+  pm.expect(pagination.page).to.eql(1);
+  pm.expect(pagination.total).to.eql(tickets.length);
+  const sum = Object.values(counts.byStatus).reduce((a, b) => a + b, 0);
+  pm.expect(sum).to.eql(pagination.total);
+  pm.expect(counts).to.not.have.property('unassigned');
+});
+pm.collectionVariables.set('ticketReference', tickets.find((t) => t._id === pm.collectionVariables.get('ticketId')).reference);`,
+        }),
+        req('Onglet « Fermés »', {
+          path: '/tickets?status=closed',
+          auth: 'userToken',
+          tests: `const { tickets } = pm.response.json();
+pm.test('200 + uniquement des tickets fermés, dont celui du dossier 03', () => {
+  pm.response.to.have.status(200);
+  pm.expect(tickets.every((t) => t.status === 'closed')).to.eql(true);
+  pm.expect(tickets.map((t) => t._id)).to.include(pm.collectionVariables.get('ticketId'));
+});`,
+        }),
+        req('Recherche par référence (HD-XXXX)', {
+          path: '/tickets?q={{ticketReference}}',
+          auth: 'userToken',
+          tests: `pm.test('200 + le ticket cherché', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().tickets.map((t) => t._id)).to.include(pm.collectionVariables.get('ticketId'));
+});`,
+        }),
+        req('Filtre assigné ignoré pour un collaborateur (RG1)', {
+          path: '/tickets?assignedTo=none',
+          auth: 'userToken',
+          description:
+            'Le filtre par assigné est réservé au support : un collaborateur reste limité à ses propres tickets.',
+          tests: `pm.test('200 + toujours ses tickets uniquement', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().tickets.every((t) => t.createdBy._id === pm.collectionVariables.get('userId'))).to.eql(true);
+});`,
+        }),
+        req('Filtres invalides → 400', {
+          path: '/tickets?status=archived&limit=99',
+          auth: 'userToken',
+          tests: `${expectError(400, 'VALIDATION_ERROR')}
+pm.test('Détail sur status et limit', () => {
+  pm.expect(pm.response.json().error.details).to.have.property('status');
+  pm.expect(pm.response.json().error.details).to.have.property('limit');
+});`,
+        }),
+      ],
+    },
+    {
+      name: '07 — File du support (US04)',
+      description:
+        'Vue du support : tous les tickets, triés par urgence (priorityRank décroissant) puis ancienneté, avec les filtres et les compteurs « Non assignés » / « Mes tickets ».',
+      item: [
+        req('Technicien — tous les tickets, par urgence', {
+          path: '/tickets?status=open,in_progress,waiting_user',
+          auth: 'techToken',
+          tests: `const { tickets, counts } = pm.response.json();
+pm.test('200 + tickets à traiter uniquement', () => {
+  pm.response.to.have.status(200);
+  pm.expect(tickets.every((t) => ['open', 'in_progress', 'waiting_user'].includes(t.status))).to.eql(true);
+});
+pm.test('Tri : urgence décroissante puis ancienneté', () => {
+  for (let i = 1; i < tickets.length; i++) {
+    const [a, b] = [tickets[i - 1], tickets[i]];
+    pm.expect(a.priorityRank > b.priorityRank || (a.priorityRank === b.priorityRank && new Date(a.createdAt) <= new Date(b.createdAt))).to.eql(true);
+  }
+});
+pm.test('Voit aussi les tickets des autres', () => {
+  pm.expect(tickets.some((t) => t.createdBy._id !== pm.collectionVariables.get('userId'))).to.eql(true);
+});
+pm.test('Compteurs du support', () => {
+  pm.expect(counts.unassigned).to.be.a('number');
+  pm.expect(counts.mine).to.be.a('number');
+});`,
+        }),
+        req('Non assignés', {
+          path: '/tickets?assignedTo=none&status=open',
+          auth: 'techToken',
+          tests: `pm.test('200 + ouverts sans assigné', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().tickets.every((t) => t.assignedTo === null && t.status === 'open')).to.eql(true);
+});`,
+        }),
+        req('Mes tickets (assignés à moi)', {
+          path: '/tickets?assignedTo=me',
+          auth: 'techToken',
+          tests: `pm.test('200 + assignés au technicien connecté', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().tickets.every((t) => t.assignedTo._id === pm.collectionVariables.get('techId'))).to.eql(true);
+});`,
+        }),
+        req('Admin — tickets assignés à un technicien', {
+          path: '/tickets?assignedTo={{techId}}',
+          auth: 'adminToken',
+          tests: `pm.test('200 + assignés à ce technicien', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().tickets.every((t) => t.assignedTo._id === pm.collectionVariables.get('techId'))).to.eql(true);
+});`,
+        }),
+        req('Filtres priorité + catégorie, page de 5', {
+          path: '/tickets?priority=high&category=hardware&limit=5',
+          auth: 'techToken',
+          tests: `const { tickets, pagination } = pm.response.json();
+pm.test('200 + filtres appliqués', () => {
+  pm.response.to.have.status(200);
+  pm.expect(tickets.every((t) => t.priority === 'high' && t.category === 'hardware')).to.eql(true);
+  pm.expect(tickets.length).to.be.at.most(5);
+  pm.expect(pagination.limit).to.eql(5);
+});`,
+        }),
+        req('Technicien — « Mes tickets » déclarés (createdBy=me)', {
+          path: '/tickets?createdBy=me',
+          auth: 'techToken',
+          description:
+            'Page « Mes tickets » d’un membre du support : uniquement les tickets qu’il a lui-même déclarés, compteurs compris.',
+          tests: `const { tickets, pagination, counts } = pm.response.json();
+pm.test('200 + uniquement ses propres tickets', () => {
+  pm.response.to.have.status(200);
+  pm.expect(tickets.every((t) => t.createdBy._id === pm.collectionVariables.get('techId'))).to.eql(true);
+  const sum = Object.values(counts.byStatus).reduce((a, b) => a + b, 0);
+  pm.expect(sum).to.eql(pagination.total);
+});`,
+        }),
+        req('Paramètre répété → 400', {
+          path: '/tickets?priority=high&priority=low',
+          auth: 'techToken',
+          tests: expectError(400, 'VALIDATION_ERROR'),
+        }),
+        req('assignedTo invalide → 400', {
+          path: '/tickets?assignedTo=karim',
+          auth: 'techToken',
+          tests: `${expectError(400, 'VALIDATION_ERROR')}
+pm.test('Détail sur assignedTo', () => pm.expect(pm.response.json().error.details).to.have.property('assignedTo'));`,
         }),
       ],
     },

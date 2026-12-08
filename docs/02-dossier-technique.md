@@ -484,14 +484,35 @@ Les gardes du client améliorent l'expérience ; **la sécurité reste assurée 
 
 ### Tickets
 
-| Méthode | Route                 | Accès                                       | Description                                                                                                           |
-| ------- | --------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| GET     | `/tickets`            | connecté                                    | Liste paginée. `user` : ses tickets (RG1). Filtres `?status=&priority=&category=&assignedTo=me&q=&page=&limit=&sort=` |
-| POST    | `/tickets`            | connecté                                    | Créer un ticket                                                                                                       |
-| GET     | `/tickets/:id`        | propriétaire / staff                        | Détail + historique                                                                                                   |
-| PATCH   | `/tickets/:id`        | staff (titre/desc : propriétaire si `open`) | Modifier titre, description, catégorie, priorité                                                                      |
-| PATCH   | `/tickets/:id/status` | staff ; user pour `closed` / réouverture    | `{ status }` — transitions RG3                                                                                        |
-| PATCH   | `/tickets/:id/assign` | tech (soi-même) / admin                     | `{ assignedTo }`                                                                                                      |
+| Méthode | Route                 | Accès                                       | Description                                                                                                                      |
+| ------- | --------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| GET     | `/tickets`            | connecté                                    | Liste paginée. `user` : ses tickets (RG1). Filtres `?status=&priority=&category=&assignedTo=&createdBy=me&q=&sort=&page=&limit=` |
+| POST    | `/tickets`            | connecté                                    | Créer un ticket                                                                                                                  |
+| GET     | `/tickets/:id`        | propriétaire / staff                        | Détail + historique                                                                                                              |
+| PATCH   | `/tickets/:id`        | staff (titre/desc : propriétaire si `open`) | Modifier titre, description, catégorie, priorité                                                                                 |
+| PATCH   | `/tickets/:id/status` | staff ; user pour `closed` / réouverture    | `{ status }` — transitions RG3                                                                                                   |
+| PATCH   | `/tickets/:id/assign` | tech (soi-même) / admin                     | `{ assignedTo }`                                                                                                                 |
+
+**Détail de la liste (US03 « Mes tickets », US04 « File du support »)** — une seule route `GET /tickets`, `routes/ticketRoutes.js`, `services/ticketService.js`.
+
+| Paramètre       | Valeurs                                                  | Effet                                                                                              |
+| --------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `status`        | un statut, ou plusieurs séparés par des virgules         | onglets ; « À traiter » = `open,in_progress,waiting_user`                                          |
+| `priority`      | `low` · `medium` · `high` · `critical`                   | filtre                                                                                             |
+| `category`      | `hardware` · `software` · `network` · `access` · `other` | filtre                                                                                             |
+| `assignedTo`    | `me` · `none` · identifiant                              | **support uniquement** (ignoré pour un `user`)                                                     |
+| `createdBy`     | `me`                                                     | « Mes tickets » d'un technicien ou d'un admin : les tickets qu'il a lui-même déclarés              |
+| `q`             | texte (≤ 100)                                            | `HD-0042`, `hd42` ou `42` → numéro ; sinon recherche dans le titre (saisie échappée, pas de regex) |
+| `sort`          | `recent` · `urgency`                                     | par défaut : `recent` pour un `user`, `urgency` pour le support                                    |
+| `page`, `limit` | `limit` ≤ 50, 20 par défaut                              | pagination                                                                                         |
+
+Réponse `200 { tickets, pagination: { page, limit, total, totalPages }, counts }` · `400 VALIDATION_ERROR` (valeur inconnue ou paramètre répété) · `401`.
+
+- **RG1 côté serveur** : pour un `user`, le filtre `createdBy = moi` est toujours ajouté, quels que soient les paramètres envoyés.
+- **Liste légère** : ni `description` ni `history` ; demandeur et assigné réduits au prénom / nom.
+- **Compteurs** (`counts`), calculés sur le périmètre de la vue sans les filtres : `byStatus` (nombre par onglet) et, pour le support, `unassigned` / `mine` (tickets à traiter sans assigné / assignés à l'agent).
+- **Tri et index** (vérifiés par `explain()`) : `urgency` = `{ priorityRank: -1, createdAt: 1 }` servi par l'index `{ status, priorityRank, createdAt }` (fusion des plages de statut, sans tri en mémoire) ; `recent` = `{ createdAt: -1 }` servi par `{ createdBy, createdAt }`.
+- **Côté client** : filtres conservés dans l'URL (`?tab=&priority=&category=&assignee=&q=&page=`), donc la vue est intacte au retour du détail d'un ticket ; recherche envoyée 300 ms après la dernière frappe. Dans la file, « Prendre en charge » apparaît à la place de « Non assigné » sur un ticket ouvert et libre (`PATCH /status`, RG4 : il est assigné à l'agent).
 
 **Détail de la création (US02)** — `routes/ticketRoutes.js`, `services/ticketService.js`.
 

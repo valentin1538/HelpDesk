@@ -15,7 +15,7 @@ router.get('/health', (req, res) => {
 
 // Montage des routes métier — UNE ligne par US pour limiter les conflits Git :
 router.use('/auth', authRoutes); // US01
-router.use('/tickets', ticketRoutes); // US02 (POST /), US03 / US04 (GET) à venir
+router.use('/tickets', ticketRoutes); // US02 (POST /), US03 / US04 (GET /), US05 (GET /:id)
 router.use('/tickets', ticketWorkflowRoutes); // US05 (PATCH /:id/status, /:id/assign)
 router.use('/tickets/:id/comments', commentRoutes); // US06 (GET /, POST /)
 // router.use('/users', userRoutes);             // US14
