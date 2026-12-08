@@ -83,6 +83,13 @@ export function useTicketList({ tabs, defaultTab, base = {} }) {
     return () => clearTimeout(timer);
   }, [search, filters.q, update]);
 
+  // Page devenue vide (ex. dernier ticket d'une page pris en charge, ou URL d'une ancienne page) :
+  // on revient à la dernière page existante au lieu d'afficher une liste vide sans pagination
+  const totalPages = state.data?.pagination.totalPages;
+  useEffect(() => {
+    if (totalPages && page > totalPages) update({ page: totalPages });
+  }, [totalPages, page, update]);
+
   const hasFilters = Boolean(filters.priority || filters.category || filters.assignee || filters.q);
 
   const tabCounts = useMemo(() => {

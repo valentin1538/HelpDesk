@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { CATEGORY_LABELS } from '../../constants/labels.js';
 import { formatDateTime, formatRelative, fullName } from '../../utils/format.js';
 import Avatar from '../ui/Avatar.jsx';
@@ -20,6 +20,9 @@ export default function TicketTable({
   busy = false,
 }) {
   const navigate = useNavigate();
+  // La page détail saura revenir à CETTE liste, filtres compris (fil d'Ariane)
+  const location = useLocation();
+  const from = { from: location.pathname + location.search };
 
   return (
     <div className="list-table-wrap" aria-busy={busy || undefined}>
@@ -37,10 +40,17 @@ export default function TicketTable({
         </thead>
         <tbody>
           {tickets.map((ticket) => (
-            <tr key={ticket._id} onClick={() => navigate(`/tickets/${ticket._id}`)}>
+            <tr
+              key={ticket._id}
+              onClick={() => navigate(`/tickets/${ticket._id}`, { state: from })}
+            >
               <td className="list-cell-title">
                 <span className="ticket-key">{ticket.reference}</span>
-                <Link to={`/tickets/${ticket._id}`} onClick={(event) => event.stopPropagation()}>
+                <Link
+                  to={`/tickets/${ticket._id}`}
+                  state={from}
+                  onClick={(event) => event.stopPropagation()}
+                >
                   {ticket.title}
                 </Link>
               </td>
