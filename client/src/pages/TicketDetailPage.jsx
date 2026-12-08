@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, CircleAlert, FileSearch, RefreshCw } from 'lucide-react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { assignTicket, changePriority, changeStatus, getTicket } from '../api/tickets.js';
 import AssigneeSelect from '../components/tickets/AssigneeSelect.jsx';
 import CommentThread from '../components/tickets/CommentThread.jsx';
@@ -66,6 +66,7 @@ function DetailSkeleton() {
 // US05 — Détail d'un ticket et actions du cycle de vie
 export default function TicketDetailPage() {
   const { id } = useParams();
+  const location = useLocation();
   const { user } = useAuth();
   const [data, setData] = useState(null); // { ticket, people }
   const [loadError, setLoadError] = useState(null);
@@ -116,9 +117,13 @@ export default function TicketDetailPage() {
     }
   }
 
-  const backLink = isStaff(user)
-    ? { to: '/queue', label: 'File du support' }
-    : { to: '/tickets', label: 'Mes tickets' };
+  // Fil d'Ariane : retour à la liste d'où l'on vient (avec ses filtres), sinon liste par défaut du rôle
+  const from = location.state?.from;
+  const backLink = from
+    ? { to: from, label: from.startsWith('/queue') ? 'File du support' : 'Mes tickets' }
+    : isStaff(user)
+      ? { to: '/queue', label: 'File du support' }
+      : { to: '/tickets', label: 'Mes tickets' };
 
   if (loadError) {
     const notFound = ['NOT_FOUND', 'VALIDATION_ERROR', 'INVALID_ID'].includes(loadError.code);
