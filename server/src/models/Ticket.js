@@ -120,5 +120,10 @@ ticketSchema.pre(['findOneAndUpdate', 'updateOne'], function syncPriorityRank() 
 ticketSchema.index({ createdBy: 1, createdAt: -1 }); // « Mes tickets »
 ticketSchema.index({ status: 1, priorityRank: -1, createdAt: 1 }); // file technicien
 ticketSchema.index({ assignedTo: 1, status: 1 }); // tickets assignés, charge par technicien
+// US10 — tableau de bord : tickets déclarés / résolus depuis une date (branches du $match des statistiques)
+ticketSchema.index({ createdAt: -1 });
+// Index complet (et non partiel « $type: date ») : le planificateur ne déduit pas qu'un
+// { resolvedAt: { $gte: date } } entre dans un index partiel, et repasserait en COLLSCAN (vérifié par explain())
+ticketSchema.index({ resolvedAt: -1 });
 
 export const Ticket = mongoose.model('Ticket', ticketSchema);

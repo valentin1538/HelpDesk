@@ -1096,6 +1096,81 @@ pm.test('200 + lue, compteur décrémenté', () => {
         }),
       ],
     },
+    {
+      name: '11 — Statistiques (US10)',
+      description:
+        'Tableau de bord administrateur : un seul pipeline d’agrégation ($facet) sur des jours calendaires Europe/Paris. Réservé à l’administrateur ; la période est 7, 30 ou 90 jours (30 par défaut), hebdomadaire au-delà de 31 jours.',
+      item: [
+        req('Vue d’ensemble — sans token → 401', {
+          path: '/stats/overview',
+          tests: expectError(401, 'UNAUTHORIZED'),
+        }),
+        req('Demandeur → 403', {
+          path: '/stats/overview',
+          auth: 'userToken',
+          tests: expectError(403, 'FORBIDDEN'),
+        }),
+        req('Technicien → 403', {
+          path: '/stats/overview',
+          auth: 'techToken',
+          description: 'Les indicateurs de pilotage sont réservés à l’administrateur.',
+          tests: expectError(403, 'FORBIDDEN'),
+        }),
+        req('Période invalide → 400', {
+          path: '/stats/overview?period=14',
+          auth: 'adminToken',
+          tests: `${expectError(400, 'VALIDATION_ERROR')}
+pm.test('Détail sur period', () => pm.expect(pm.response.json().error.details).to.have.property('period'));`,
+        }),
+        req('Période répétée → 400', {
+          path: '/stats/overview?period=7&period=30',
+          auth: 'adminToken',
+          tests: expectError(400, 'VALIDATION_ERROR'),
+        }),
+        req('Administrateur — 30 jours (défaut)', {
+          path: '/stats/overview',
+          auth: 'adminToken',
+          tests: `const body = pm.response.json();
+pm.test('200 + période de 30 jours, granularité quotidienne', () => {
+  pm.response.to.have.status(200);
+  pm.expect(body.period.days).to.eql(30);
+  pm.expect(body.granularity).to.eql('day');
+  pm.expect(body.timeline).to.have.length(30);
+});
+pm.test('Courbe cohérente avec les totaux', () => {
+  const sum = (key) => body.timeline.reduce((n, p) => n + p[key], 0);
+  pm.expect(sum('created')).to.eql(body.totals.created);
+  pm.expect(sum('resolved')).to.eql(body.totals.resolved);
+});
+pm.test('Répartitions cohérentes', () => {
+  const sum = (list) => list.reduce((n, x) => n + x.count, 0);
+  pm.expect(sum(body.byCategory)).to.eql(body.totals.created);
+  pm.expect(body.totals.unassigned).to.be.at.most(body.totals.backlog);
+});
+pm.test('Charge du support sans donnée sensible', () => {
+  pm.expect(body.workload).to.be.an('array').that.is.not.empty;
+  body.workload.forEach((w) => {
+    pm.expect(w.user).to.not.have.property('password');
+    pm.expect(w.total).to.eql(w.open + w.in_progress + w.waiting_user);
+  });
+});`,
+        }),
+        req('Administrateur — 90 jours (hebdomadaire)', {
+          path: '/stats/overview?period=90',
+          auth: 'adminToken',
+          tests: `const body = pm.response.json();
+pm.test('200 + granularité hebdomadaire', () => {
+  pm.response.to.have.status(200);
+  pm.expect(body.period.days).to.eql(90);
+  pm.expect(body.granularity).to.eql('week');
+  pm.expect(body.timeline.length).to.be.within(13, 14);
+});
+pm.test('Semaines alignées sur le lundi', () => {
+  body.timeline.slice(1).forEach((p) => pm.expect(new Date(p.date + 'T12:00:00Z').getUTCDay()).to.eql(1));
+});`,
+        }),
+      ],
+    },
   ],
 };
 
