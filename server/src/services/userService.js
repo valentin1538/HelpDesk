@@ -1,6 +1,5 @@
-import { STAFF_ROLES, Ticket, User } from '../models/index.js';
+import { ACTIVE_STATUSES, STAFF_ROLES, Ticket, User } from '../models/index.js';
 import { disconnectUser } from '../socket/index.js';
-import { ACTIVE_STATUSES } from './ticketService.js';
 import { AppError } from '../utils/AppError.js';
 
 const DEFAULT_LIMIT = 20;

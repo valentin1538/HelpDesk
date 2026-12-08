@@ -5,6 +5,7 @@ import {
   CheckCheck,
   CircleDot,
   Inbox,
+  Megaphone,
   MessageSquare,
   UserCheck,
 } from 'lucide-react';
@@ -19,12 +20,14 @@ const TYPE_ICONS = {
   ticket_assigned: UserCheck,
   status_changed: CircleDot,
   new_comment: MessageSquare,
+  incident_declared: Megaphone, // US22
 };
 
 const TOAST_TITLES = {
   ticket_assigned: 'Ticket assigné',
   status_changed: 'Statut mis à jour',
   new_comment: 'Nouveau message',
+  incident_declared: 'Incident en cours',
 };
 
 const FILTERS = [

@@ -1,5 +1,4 @@
-import { STAFF_ROLES, Ticket, User } from '../models/index.js';
-import { ACTIVE_STATUSES } from './ticketService.js';
+import { ACTIVE_STATUSES, STAFF_ROLES, Ticket, User } from '../models/index.js';
 
 /**
  * US11 — Membres actifs du support (techniciens et administrateurs), pour le sélecteur d'assignation

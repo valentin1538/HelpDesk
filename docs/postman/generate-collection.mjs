@@ -75,6 +75,9 @@ const collection = {
     { key: 'commentId', value: '' },
     { key: 'internalCommentId', value: '' },
     { key: 'ticketReference', value: '' },
+    { key: 'incidentTicketId', value: '' },
+    { key: 'colleagueEmail', value: '' },
+    { key: 'colleagueToken', value: '' },
   ],
   event: [
     {
@@ -1167,6 +1170,270 @@ pm.test('200 + granularité hebdomadaire', () => {
 });
 pm.test('Semaines alignées sur le lundi', () => {
   body.timeline.slice(1).forEach((p) => pm.expect(new Date(p.date + 'T12:00:00Z').getUTCDay()).to.eql(1));
+});`,
+        }),
+      ],
+    },
+    {
+      name: '12 — Incident de masse (US22)',
+      description:
+        'Un collègue trouve l’incident du demandeur pendant sa saisie et s’y rattache au lieu de créer un doublon ; le support l’annonce à tous (bandeau temps réel), puis la résolution retire l’annonce. Dossier autonome : crée son ticket et inscrit son propre collègue.',
+      item: [
+        req('Créer le ticket de l’incident', {
+          method: 'POST',
+          path: '/tickets',
+          auth: 'userToken',
+          body: {
+            title: 'Messagerie Outlook inaccessible',
+            description: 'Outlook affiche « serveur indisponible » au démarrage.',
+            category: 'software',
+            priority: 'high',
+          },
+          tests: `pm.test('201', () => pm.response.to.have.status(201));
+pm.collectionVariables.set('incidentTicketId', pm.response.json().ticket._id);`,
+        }),
+        req('Inscription d’un collègue', {
+          method: 'POST',
+          path: '/auth/register',
+          pre: "pm.collectionVariables.set('colleagueEmail', `paul.${Date.now()}@helpdesk.test`);",
+          body: {
+            firstName: 'Paul',
+            lastName: 'Collègue',
+            email: '{{colleagueEmail}}',
+            password: 'Secret123',
+            department: 'Comptabilité',
+          },
+          tests: `pm.test('201', () => pm.response.to.have.status(201));
+pm.collectionVariables.set('colleagueToken', pm.response.json().token);`,
+        }),
+        req('Suggestions — sans token → 401', {
+          path: '/incidents/similar?title=Outlook',
+          tests: expectError(401, 'UNAUTHORIZED'),
+        }),
+        req('Suggestions — titre trop court → 400', {
+          path: '/incidents/similar?title=ab',
+          auth: 'colleagueToken',
+          tests: `${expectError(400, 'VALIDATION_ERROR')}
+pm.test('Détail sur title', () => pm.expect(pm.response.json().error.details).to.have.property('title'));`,
+        }),
+        req('Suggestions — catégorie invalide → 400', {
+          path: '/incidents/similar?title=Outlook&category=printer',
+          auth: 'colleagueToken',
+          tests: expectError(400, 'VALIDATION_ERROR'),
+        }),
+        req('Suggestions pendant la saisie du collègue', {
+          path: '/incidents/similar?title=Outlook ne marche plus&category=software',
+          auth: 'colleagueToken',
+          description:
+            'Recherche plein texte : « marche » et « plus » sont ignorés, « Outlook » retrouve le ticket. Seuls titre, catégorie et nombre de signalements sont exposés.',
+          tests: `const found = pm.response.json().incidents.find((i) => i._id === pm.collectionVariables.get('incidentTicketId'));
+pm.test('200 + ticket du demandeur proposé', () => {
+  pm.response.to.have.status(200);
+  pm.expect(found).to.be.an('object');
+  pm.expect(found.reports).to.eql(1);
+  pm.expect(found.impactedByMe).to.eql(false);
+  pm.expect(found.reference).to.match(/^HD-\\d{4}$/);
+});
+pm.test('Ni description ni demandeur (RG1)', () => {
+  pm.expect(found).to.not.have.property('description');
+  pm.expect(found).to.not.have.property('createdBy');
+});`,
+        }),
+        req('Suggestions — le demandeur ne se voit pas proposer son propre ticket', {
+          path: '/incidents/similar?title=Outlook inaccessible',
+          auth: 'userToken',
+          tests: `pm.test('200 + ticket absent', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().incidents.map((i) => i._id)).to.not.include(pm.collectionVariables.get('incidentTicketId'));
+});`,
+        }),
+        req('Rattacher — son propre ticket → 409', {
+          method: 'POST',
+          path: '/tickets/{{incidentTicketId}}/impacted',
+          auth: 'userToken',
+          tests: expectError(409, 'OWN_TICKET'),
+        }),
+        req('« Je suis aussi impacté » (collègue)', {
+          method: 'POST',
+          path: '/tickets/{{incidentTicketId}}/impacted',
+          auth: 'colleagueToken',
+          tests: `const { ticket } = pm.response.json();
+pm.test('200 + rattaché, compteur à 1', () => {
+  pm.response.to.have.status(200);
+  pm.expect(ticket.impactCount).to.eql(1);
+  pm.expect(ticket.impacted).to.have.length(1);
+});`,
+        }),
+        req('Rattacher une seconde fois → 409', {
+          method: 'POST',
+          path: '/tickets/{{incidentTicketId}}/impacted',
+          auth: 'colleagueToken',
+          tests: expectError(409, 'ALREADY_IMPACTED'),
+        }),
+        req('Rattacher — identifiant invalide → 400', {
+          method: 'POST',
+          path: '/tickets/123/impacted',
+          auth: 'colleagueToken',
+          tests: expectError(400, 'VALIDATION_ERROR'),
+        }),
+        req('Détail — le collègue rattaché suit le ticket', {
+          path: '/tickets/{{incidentTicketId}}',
+          auth: 'colleagueToken',
+          tests: `pm.test('200 (lecture seule ouverte aux rattachés)', () => pm.response.to.have.status(200));`,
+        }),
+        req('Commenter — le collègue rattaché → 404', {
+          method: 'POST',
+          path: '/tickets/{{incidentTicketId}}/comments',
+          auth: 'colleagueToken',
+          body: { content: 'Chez moi aussi' },
+          description: 'Lecture seule : la discussion reste entre le demandeur et le support.',
+          tests: expectError(404, 'NOT_FOUND'),
+        }),
+        req('« Mes tickets » du collègue contient l’incident suivi', {
+          path: '/tickets',
+          auth: 'colleagueToken',
+          tests: `pm.test('200 + ticket suivi listé', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().tickets.map((t) => t._id)).to.include(pm.collectionVariables.get('incidentTicketId'));
+});`,
+        }),
+        req('Incidents groupés — collaborateur → 403', {
+          path: '/incidents',
+          auth: 'userToken',
+          tests: expectError(403, 'FORBIDDEN'),
+        }),
+        req('Incidents groupés — 2 signalements, sous le seuil', {
+          path: '/incidents',
+          auth: 'techToken',
+          tests: `const body = pm.response.json();
+pm.test('200 + seuil de 3 signalements', () => {
+  pm.response.to.have.status(200);
+  pm.expect(body.threshold).to.eql(3);
+});
+pm.test('Ticket absent (2 signalements, non annoncé)', () => {
+  pm.expect(body.incidents.map((t) => t._id)).to.not.include(pm.collectionVariables.get('incidentTicketId'));
+});`,
+        }),
+        req('Annoncer — collaborateur → 403', {
+          method: 'POST',
+          path: '/tickets/{{incidentTicketId}}/incident',
+          auth: 'userToken',
+          body: { message: 'Panne' },
+          tests: expectError(403, 'FORBIDDEN'),
+        }),
+        req('Annoncer — message trop long → 400', {
+          method: 'POST',
+          path: '/tickets/{{incidentTicketId}}/incident',
+          auth: 'techToken',
+          body: { message: 'x'.repeat(301) },
+          tests: expectError(400, 'VALIDATION_ERROR'),
+        }),
+        req('Annoncer un incident en cours (technicien)', {
+          method: 'POST',
+          path: '/tickets/{{incidentTicketId}}/incident',
+          auth: 'techToken',
+          body: { message: 'Serveur de messagerie en maintenance, retour prévu à 11 h.' },
+          tests: `const { ticket } = pm.response.json();
+pm.test('200 + incident annoncé', () => {
+  pm.response.to.have.status(200);
+  pm.expect(ticket.incident.message).to.include('maintenance');
+  pm.expect(ticket.incident.endedAt).to.eql(null);
+});
+pm.test('Historique « incident_declared » (RG5)', () => pm.expect(ticket.history.at(-1).action).to.eql('incident_declared'));`,
+        }),
+        req('Annoncer une seconde fois → 409', {
+          method: 'POST',
+          path: '/tickets/{{incidentTicketId}}/incident',
+          auth: 'techToken',
+          tests: expectError(409, 'INCIDENT_ALREADY_DECLARED'),
+        }),
+        req('Bandeau du collègue', {
+          path: '/incidents/active',
+          auth: 'colleagueToken',
+          tests: `const banner = pm.response.json().incidents.find((i) => i.ticketId === pm.collectionVariables.get('incidentTicketId'));
+pm.test('200 + incident affiché, déjà rattaché', () => {
+  pm.response.to.have.status(200);
+  pm.expect(banner.message).to.include('maintenance');
+  pm.expect(banner.reports).to.eql(2);
+  pm.expect(banner.impactedByMe).to.eql(true);
+  pm.expect(banner.mine).to.eql(false);
+});
+pm.test('Aucune donnée personnelle', () => pm.expect(banner).to.not.have.property('createdBy'));`,
+        }),
+        req('Incidents groupés — l’incident annoncé est en tête', {
+          path: '/incidents',
+          auth: 'techToken',
+          tests: `pm.test('200 + incident présent', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().incidents.map((t) => t._id)).to.include(pm.collectionVariables.get('incidentTicketId'));
+});`,
+        }),
+        req('Notification du collègue rattaché', {
+          path: '/notifications',
+          auth: 'colleagueToken',
+          tests: `pm.test('200 + « incident_declared » reçue', () => {
+  pm.response.to.have.status(200);
+  const types = pm.response.json().notifications
+    .filter((n) => n.ticket === pm.collectionVariables.get('incidentTicketId'))
+    .map((n) => n.type);
+  pm.expect(types).to.include('incident_declared');
+});`,
+        }),
+        req('Prise en charge', {
+          method: 'PATCH',
+          path: '/tickets/{{incidentTicketId}}/status',
+          auth: 'techToken',
+          body: { status: 'in_progress' },
+          tests: `pm.test('200', () => pm.response.to.have.status(200));`,
+        }),
+        req('Résolution — l’annonce prend fin', {
+          method: 'PATCH',
+          path: '/tickets/{{incidentTicketId}}/status',
+          auth: 'techToken',
+          body: { status: 'resolved' },
+          tests: `const { ticket } = pm.response.json();
+pm.test('200 + annonce terminée', () => {
+  pm.response.to.have.status(200);
+  pm.expect(ticket.incident.endedAt).to.be.a('string');
+  pm.expect(ticket.history.map((h) => h.action)).to.include('incident_ended');
+});`,
+        }),
+        req('Bandeau — l’incident a disparu', {
+          path: '/incidents/active',
+          auth: 'colleagueToken',
+          tests: `pm.test('200 + incident retiré', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().incidents.map((i) => i.ticketId)).to.not.include(pm.collectionVariables.get('incidentTicketId'));
+});`,
+        }),
+        req('Notification de résolution au collègue rattaché', {
+          path: '/notifications',
+          auth: 'colleagueToken',
+          tests: `pm.test('200 + « status_changed » reçue', () => {
+  const types = pm.response.json().notifications
+    .filter((n) => n.ticket === pm.collectionVariables.get('incidentTicketId'))
+    .map((n) => n.type);
+  pm.expect(types).to.include('status_changed');
+});`,
+        }),
+        req('Rattacher à un ticket résolu → 409', {
+          method: 'POST',
+          path: '/tickets/{{incidentTicketId}}/impacted',
+          auth: 'adminToken',
+          tests: expectError(409, 'TICKET_NOT_ACTIVE'),
+        }),
+        req('Terminer l’annonce — aucune annonce → 409', {
+          method: 'DELETE',
+          path: '/tickets/{{incidentTicketId}}/incident',
+          auth: 'techToken',
+          tests: expectError(409, 'NO_ACTIVE_INCIDENT'),
+        }),
+        req('Statistiques — doublons évités', {
+          path: '/stats/overview?period=7',
+          auth: 'adminToken',
+          tests: `pm.test('200 + au moins un doublon évité', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().incidents.avoided).to.be.at.least(1);
 });`,
         }),
       ],

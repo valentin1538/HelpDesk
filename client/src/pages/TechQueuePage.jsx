@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CircleAlert, CircleCheckBig, Play, UserRound, UserRoundX } from 'lucide-react';
 import { Link } from 'react-router';
 import { changeStatus } from '../api/tickets.js';
+import MassIncidentsPanel from '../components/incidents/MassIncidentsPanel.jsx';
 import StatusTabs from '../components/tickets/StatusTabs.jsx';
 import TicketFilters from '../components/tickets/TicketFilters.jsx';
 import TicketListBody from '../components/tickets/TicketListBody.jsx';
@@ -64,6 +65,8 @@ export default function TechQueuePage() {
         title="File du support"
         description="Tous les tickets, triés par urgence puis par ancienneté."
       />
+
+      <MassIncidentsPanel />
 
       <div className="queue-counters">
         <button

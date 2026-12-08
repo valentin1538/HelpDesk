@@ -52,6 +52,18 @@
     {
       "key": "ticketReference",
       "value": ""
+    },
+    {
+      "key": "incidentTicketId",
+      "value": ""
+    },
+    {
+      "key": "colleagueEmail",
+      "value": ""
+    },
+    {
+      "key": "colleagueToken",
+      "value": ""
     }
   ],
   "event": [
@@ -4710,6 +4722,1219 @@
                   "});",
                   "pm.test('Semaines alignées sur le lundi', () => {",
                   "  body.timeline.slice(1).forEach((p) => pm.expect(new Date(p.date + 'T12:00:00Z').getUTCDay()).to.eql(1));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "12 — Incident de masse (US22)",
+      "description": "Un collègue trouve l’incident du demandeur pendant sa saisie et s’y rattache au lieu de créer un doublon ; le support l’annonce à tous (bandeau temps réel), puis la résolution retire l’annonce. Dossier autonome : crée son ticket et inscrit son propre collègue.",
+      "item": [
+        {
+          "name": "Créer le ticket de l’incident",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Messagerie Outlook inaccessible\",\n  \"description\": \"Outlook affiche « serveur indisponible » au démarrage.\",\n  \"category\": \"software\",\n  \"priority\": \"high\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('incidentTicketId', pm.response.json().ticket._id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inscription d’un collègue",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "register"]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"firstName\": \"Paul\",\n  \"lastName\": \"Collègue\",\n  \"email\": \"{{colleagueEmail}}\",\n  \"password\": \"Secret123\",\n  \"department\": \"Comptabilité\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('colleagueEmail', `paul.${Date.now()}@helpdesk.test`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('colleagueToken', pm.response.json().token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Suggestions — sans token → 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/incidents/similar?title=Outlook",
+              "host": ["{{baseUrl}}"],
+              "path": ["incidents", "similar?title=Outlook"]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 UNAUTHORIZED', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Suggestions — titre trop court → 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/incidents/similar?title=ab",
+              "host": ["{{baseUrl}}"],
+              "path": ["incidents", "similar?title=ab"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});",
+                  "pm.test('Détail sur title', () => pm.expect(pm.response.json().error.details).to.have.property('title'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Suggestions — catégorie invalide → 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/incidents/similar?title=Outlook&category=printer",
+              "host": ["{{baseUrl}}"],
+              "path": ["incidents", "similar?title=Outlook&category=printer"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Suggestions pendant la saisie du collègue",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/incidents/similar?title=Outlook ne marche plus&category=software",
+              "host": ["{{baseUrl}}"],
+              "path": ["incidents", "similar?title=Outlook ne marche plus&category=software"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "description": "Recherche plein texte : « marche » et « plus » sont ignorés, « Outlook » retrouve le ticket. Seuls titre, catégorie et nombre de signalements sont exposés."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const found = pm.response.json().incidents.find((i) => i._id === pm.collectionVariables.get('incidentTicketId'));",
+                  "pm.test('200 + ticket du demandeur proposé', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(found).to.be.an('object');",
+                  "  pm.expect(found.reports).to.eql(1);",
+                  "  pm.expect(found.impactedByMe).to.eql(false);",
+                  "  pm.expect(found.reference).to.match(/^HD-\\d{4}$/);",
+                  "});",
+                  "pm.test('Ni description ni demandeur (RG1)', () => {",
+                  "  pm.expect(found).to.not.have.property('description');",
+                  "  pm.expect(found).to.not.have.property('createdBy');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Suggestions — le demandeur ne se voit pas proposer son propre ticket",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/incidents/similar?title=Outlook inaccessible",
+              "host": ["{{baseUrl}}"],
+              "path": ["incidents", "similar?title=Outlook inaccessible"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + ticket absent', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().incidents.map((i) => i._id)).to.not.include(pm.collectionVariables.get('incidentTicketId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rattacher — son propre ticket → 409",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{incidentTicketId}}/impacted",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{incidentTicketId}}", "impacted"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 OWN_TICKET', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('OWN_TICKET');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "« Je suis aussi impacté » (collègue)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{incidentTicketId}}/impacted",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{incidentTicketId}}", "impacted"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { ticket } = pm.response.json();",
+                  "pm.test('200 + rattaché, compteur à 1', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(ticket.impactCount).to.eql(1);",
+                  "  pm.expect(ticket.impacted).to.have.length(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rattacher une seconde fois → 409",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{incidentTicketId}}/impacted",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{incidentTicketId}}", "impacted"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 ALREADY_IMPACTED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('ALREADY_IMPACTED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rattacher — identifiant invalide → 400",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/123/impacted",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "123", "impacted"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Détail — le collègue rattaché suit le ticket",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{incidentTicketId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{incidentTicketId}}"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 (lecture seule ouverte aux rattachés)', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Commenter — le collègue rattaché → 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{incidentTicketId}}/comments",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{incidentTicketId}}", "comments"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"Chez moi aussi\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Lecture seule : la discussion reste entre le demandeur et le support."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "« Mes tickets » du collègue contient l’incident suivi",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + ticket suivi listé', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().tickets.map((t) => t._id)).to.include(pm.collectionVariables.get('incidentTicketId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Incidents groupés — collaborateur → 403",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/incidents",
+              "host": ["{{baseUrl}}"],
+              "path": ["incidents"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 FORBIDDEN', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Incidents groupés — 2 signalements, sous le seuil",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/incidents",
+              "host": ["{{baseUrl}}"],
+              "path": ["incidents"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();",
+                  "pm.test('200 + seuil de 3 signalements', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(body.threshold).to.eql(3);",
+                  "});",
+                  "pm.test('Ticket absent (2 signalements, non annoncé)', () => {",
+                  "  pm.expect(body.incidents.map((t) => t._id)).to.not.include(pm.collectionVariables.get('incidentTicketId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Annoncer — collaborateur → 403",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{incidentTicketId}}/incident",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{incidentTicketId}}", "incident"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Panne\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 FORBIDDEN', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Annoncer — message trop long → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{incidentTicketId}}/incident",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{incidentTicketId}}", "incident"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Annoncer un incident en cours (technicien)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{incidentTicketId}}/incident",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{incidentTicketId}}", "incident"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Serveur de messagerie en maintenance, retour prévu à 11 h.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { ticket } = pm.response.json();",
+                  "pm.test('200 + incident annoncé', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(ticket.incident.message).to.include('maintenance');",
+                  "  pm.expect(ticket.incident.endedAt).to.eql(null);",
+                  "});",
+                  "pm.test('Historique « incident_declared » (RG5)', () => pm.expect(ticket.history.at(-1).action).to.eql('incident_declared'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Annoncer une seconde fois → 409",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{incidentTicketId}}/incident",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{incidentTicketId}}", "incident"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 INCIDENT_ALREADY_DECLARED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('INCIDENT_ALREADY_DECLARED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bandeau du collègue",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/incidents/active",
+              "host": ["{{baseUrl}}"],
+              "path": ["incidents", "active"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const banner = pm.response.json().incidents.find((i) => i.ticketId === pm.collectionVariables.get('incidentTicketId'));",
+                  "pm.test('200 + incident affiché, déjà rattaché', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(banner.message).to.include('maintenance');",
+                  "  pm.expect(banner.reports).to.eql(2);",
+                  "  pm.expect(banner.impactedByMe).to.eql(true);",
+                  "  pm.expect(banner.mine).to.eql(false);",
+                  "});",
+                  "pm.test('Aucune donnée personnelle', () => pm.expect(banner).to.not.have.property('createdBy'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Incidents groupés — l’incident annoncé est en tête",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/incidents",
+              "host": ["{{baseUrl}}"],
+              "path": ["incidents"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + incident présent', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().incidents.map((t) => t._id)).to.include(pm.collectionVariables.get('incidentTicketId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Notification du collègue rattaché",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + « incident_declared » reçue', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const types = pm.response.json().notifications",
+                  "    .filter((n) => n.ticket === pm.collectionVariables.get('incidentTicketId'))",
+                  "    .map((n) => n.type);",
+                  "  pm.expect(types).to.include('incident_declared');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prise en charge",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{incidentTicketId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{incidentTicketId}}", "status"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_progress\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Résolution — l’annonce prend fin",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{incidentTicketId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{incidentTicketId}}", "status"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"resolved\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { ticket } = pm.response.json();",
+                  "pm.test('200 + annonce terminée', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(ticket.incident.endedAt).to.be.a('string');",
+                  "  pm.expect(ticket.history.map((h) => h.action)).to.include('incident_ended');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bandeau — l’incident a disparu",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/incidents/active",
+              "host": ["{{baseUrl}}"],
+              "path": ["incidents", "active"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + incident retiré', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().incidents.map((i) => i.ticketId)).to.not.include(pm.collectionVariables.get('incidentTicketId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Notification de résolution au collègue rattaché",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications",
+              "host": ["{{baseUrl}}"],
+              "path": ["notifications"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + « status_changed » reçue', () => {",
+                  "  const types = pm.response.json().notifications",
+                  "    .filter((n) => n.ticket === pm.collectionVariables.get('incidentTicketId'))",
+                  "    .map((n) => n.type);",
+                  "  pm.expect(types).to.include('status_changed');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rattacher à un ticket résolu → 409",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{incidentTicketId}}/impacted",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{incidentTicketId}}", "impacted"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 TICKET_NOT_ACTIVE', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('TICKET_NOT_ACTIVE');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Terminer l’annonce — aucune annonce → 409",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{incidentTicketId}}/incident",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{incidentTicketId}}", "incident"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 NO_ACTIVE_INCIDENT', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NO_ACTIVE_INCIDENT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Statistiques — doublons évités",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/stats/overview?period=7",
+              "host": ["{{baseUrl}}"],
+              "path": ["stats", "overview?period=7"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + au moins un doublon évité', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().incidents.avoided).to.be.at.least(1);",
                   "});"
                 ]
               }

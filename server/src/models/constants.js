@@ -35,6 +35,8 @@ export const HISTORY_ACTIONS = Object.freeze([
   'status_changed',
   'priority_changed',
   'assigned',
+  'incident_declared', // US22 — incident de masse annoncé à tous
+  'incident_ended',
 ]);
 
 export const NOTIFICATION_TYPES = Object.freeze([
@@ -42,4 +44,14 @@ export const NOTIFICATION_TYPES = Object.freeze([
   'ticket_assigned',
   'status_changed',
   'new_comment',
+  'incident_declared', // US22 — personnes concernées par un incident de masse
 ]);
+
+/** Statuts « à traiter » : ceux qui demandent encore une action du support. */
+export const ACTIVE_STATUSES = Object.freeze(['open', 'in_progress', 'waiting_user']);
+
+/**
+ * US22 — nombre de signalements (demandeur + personnes rattachées) à partir duquel
+ * un ticket est présenté au support comme un incident de masse.
+ */
+export const MASS_INCIDENT_THRESHOLD = 3;

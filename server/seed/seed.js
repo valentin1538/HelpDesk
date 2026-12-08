@@ -135,6 +135,32 @@ async function main() {
         });
       }
     }
+    // US22 — collègues rattachés et incident de masse annoncé
+    const capped = (hours) =>
+      new Date(Math.min(createdAt.getTime() + hours * HOUR, now - 60 * 1000));
+    for (const impact of scenario.impacted ?? []) {
+      ticket.impacted.push({ user: users[impact.by]._id, at: capped(impact.after) });
+    }
+    ticket.impactCount = ticket.impacted.length;
+    if (scenario.incident) {
+      const at = capped(scenario.incident.after);
+      const actor = users[scenario.incident.by];
+      ticket.incident = {
+        declaredAt: at,
+        declaredBy: actor._id,
+        message: scenario.incident.message,
+      };
+      ticket.history.push({ action: 'incident_declared', by: actor._id, at });
+      for (const recipient of [author, ...(scenario.impacted ?? []).map((i) => users[i.by])]) {
+        notifications.push({
+          recipient: recipient._id,
+          type: 'incident_declared',
+          message: `${actor.firstName} a annoncé un incident en cours : « ${scenario.title} »`,
+          at,
+        });
+      }
+    }
+    ticket.history.sort((a, b) => a.at - b.at);
     ticket.updatedAt = new Date(Math.min(t, now - 60 * 1000));
     await ticket.save({ timestamps: false }); // conserve les dates du scénario
 

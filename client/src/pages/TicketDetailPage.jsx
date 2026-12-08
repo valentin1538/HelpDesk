@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, CircleAlert, FileSearch, RefreshCw } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router';
 import { assignTicket, changePriority, changeStatus, getTicket } from '../api/tickets.js';
+import IncidentCard from '../components/incidents/IncidentCard.jsx';
 import AssigneeSelect from '../components/tickets/AssigneeSelect.jsx';
 import CommentThread from '../components/tickets/CommentThread.jsx';
 import PriorityBadge from '../components/tickets/PriorityBadge.jsx';
@@ -170,6 +171,10 @@ export default function TicketDetailPage() {
     ...(ticket.assignedTo && { [ticket.assignedTo._id]: ticket.assignedTo }),
   };
   const actions = availableActions(ticket, user);
+  // US22 — rattaché à l'incident d'un autre : lecture seule (ni action, ni message)
+  const follower = !isStaff(user) && ticket.createdBy._id !== user._id;
+  const updateTicket = (updated) =>
+    setData((current) => ({ ticket: { ...current.ticket, ...updated }, people: current.people }));
   const stale = actionError && STALE_ERRORS.includes(actionError.code);
 
   return (
@@ -202,7 +207,7 @@ export default function TicketDetailPage() {
           </Card>
 
           <Card title="Discussion">
-            <CommentThread key={`${ticket._id}#${syncKey}`} ticket={ticket} />
+            <CommentThread key={`${ticket._id}#${syncKey}`} ticket={ticket} readOnly={follower} />
           </Card>
 
           <Card title="Historique">
@@ -211,6 +216,12 @@ export default function TicketDetailPage() {
         </div>
 
         <aside className="ticket-aside" aria-label="Gestion du ticket">
+          <IncidentCard
+            ticket={ticket}
+            user={user}
+            impactedByMe={follower}
+            onChange={updateTicket}
+          />
           <Card title="Gestion">
             {actionError && (
               <div className="alert" role="alert">
@@ -246,7 +257,9 @@ export default function TicketDetailPage() {
               <p className="ticket-actions-empty">
                 {ticket.status === 'closed'
                   ? 'Ce ticket est fermé.'
-                  : 'Le support traite votre demande : vous serez notifié de chaque étape.'}
+                  : follower
+                    ? 'Le support traite cet incident : vous serez notifié de chaque étape.'
+                    : 'Le support traite votre demande : vous serez notifié de chaque étape.'}
               </p>
             )}
 

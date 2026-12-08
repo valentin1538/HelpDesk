@@ -343,11 +343,22 @@ erDiagram
   createdBy: ObjectId → users,
   assignedTo: ObjectId → users | null,
   history: [{               // imbriqué (ex-table ACTION_HISTORIQUE)
-    action: 'created' | 'status_changed' | 'priority_changed' | 'assigned',
+    action: 'created' | 'status_changed' | 'priority_changed' | 'assigned'
+          | 'incident_declared' | 'incident_ended',          // US22
     from: String, to: String,
     by: ObjectId → users,
     at: Date
   }],
+  impacted: [{              // US22 — « Je suis aussi impacté » (imbriqué, borné par l'effectif)
+    user: ObjectId → users,
+    at: Date
+  }],
+  impactCount: Number,      // = impacted.length, dénormalisé (tri, seuil, statistiques)
+  incident: {               // US22 — incident de masse annoncé par le support, sinon null
+    declaredAt: Date, declaredBy: ObjectId → users,
+    message: String,        // ≤ 300 car., affiché dans le bandeau
+    endedAt: Date | null    // fin de l'annonce (résolution ou fin manuelle)
+  } | null,
   firstResponseAt: Date,    // 1ʳᵉ prise en charge → stat délai de prise en charge
   resolvedAt: Date,         // → stat délai de résolution
   closedAt: Date,
@@ -396,18 +407,20 @@ erDiagram
 
 ### 3.8 Index
 
-| Collection    | Index                                           | Requête servie                                                                      |
-| ------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------- |
-| users         | `{ email: 1 }` unique                           | login                                                                               |
-| tickets       | `{ number: 1 }` unique                          | accès par numéro                                                                    |
-| tickets       | `{ createdBy: 1, createdAt: -1 }`               | « Mes tickets »                                                                     |
-| tickets       | `{ status: 1, priorityRank: -1, createdAt: 1 }` | file technicien : filtrée par statut, la plus urgente puis la plus ancienne d'abord |
-| tickets       | `{ assignedTo: 1, status: 1 }`                  | « mes tickets assignés », charge par technicien                                     |
-| tickets       | `{ createdAt: -1 }`                             | statistiques (US10) : tickets déclarés sur la période                               |
-| tickets       | `{ resolvedAt: -1 }`                            | statistiques (US10) : tickets résolus sur la période                                |
-| comments      | `{ ticket: 1, createdAt: 1 }`                   | fil du ticket                                                                       |
-| notifications | `{ recipient: 1, read: 1, createdAt: -1 }`      | onglet « Non lues » et compteur du badge (US15)                                     |
-| notifications | `{ recipient: 1, createdAt: -1 }`               | onglet « Toutes » : sans filtre sur `read`, l'index précédent ne couvre plus le tri |
+| Collection    | Index                                           | Requête servie                                                                                      |
+| ------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| users         | `{ email: 1 }` unique                           | login                                                                                               |
+| tickets       | `{ number: 1 }` unique                          | accès par numéro                                                                                    |
+| tickets       | `{ createdBy: 1, createdAt: -1 }`               | « Mes tickets »                                                                                     |
+| tickets       | `{ status: 1, priorityRank: -1, createdAt: 1 }` | file technicien : filtrée par statut, la plus urgente puis la plus ancienne d'abord                 |
+| tickets       | `{ assignedTo: 1, status: 1 }`                  | « mes tickets assignés », charge par technicien                                                     |
+| tickets       | `{ createdAt: -1 }`                             | statistiques (US10) : tickets déclarés sur la période                                               |
+| tickets       | `{ resolvedAt: -1 }`                            | statistiques (US10) : tickets résolus sur la période                                                |
+| comments      | `{ ticket: 1, createdAt: 1 }`                   | fil du ticket                                                                                       |
+| tickets       | `{ 'impacted.user': 1 }` (multiclé)             | US22 : « Mes tickets » inclut les incidents suivis (`$or` → deux `IXSCAN`, vérifié par `explain()`) |
+| tickets       | texte `{ title: 3, description: 1 }`, français  | US22 : incidents similaires pendant la saisie (racinisation, mots vides)                            |
+| notifications | `{ recipient: 1, read: 1, createdAt: -1 }`      | onglet « Non lues » et compteur du badge (US15)                                                     |
+| notifications | `{ recipient: 1, createdAt: -1 }`               | onglet « Toutes » : sans filtre sur `read`, l'index précédent ne couvre plus le tri                 |
 
 ### 3.9 Implémentation Mongoose
 
@@ -636,17 +649,37 @@ Après un changement de rôle ou d'état, les connexions Socket.io du compte son
 
 **Qui est notifié (F10)** — on ne se notifie jamais soi-même :
 
-| Événement métier                | Type              | Destinataires                                    |
-| ------------------------------- | ----------------- | ------------------------------------------------ |
-| Nouveau ticket                  | `ticket_created`  | tout le support actif                            |
-| Assignation par un autre (US11) | `ticket_assigned` | le membre du support assigné                     |
-| Changement de statut            | `status_changed`  | le demandeur et l'assigné                        |
-| Message public                  | `new_comment`     | le demandeur et l'assigné                        |
-| Note interne                    | `new_comment`     | l'assigné uniquement — jamais le demandeur (RG6) |
+| Événement métier                | Type                | Destinataires                                    |
+| ------------------------------- | ------------------- | ------------------------------------------------ |
+| Nouveau ticket                  | `ticket_created`    | tout le support actif                            |
+| Assignation par un autre (US11) | `ticket_assigned`   | le membre du support assigné                     |
+| Changement de statut            | `status_changed`    | le demandeur, l'assigné et les rattachés (US22)  |
+| Incident annoncé (US22)         | `incident_declared` | le demandeur et les personnes rattachées         |
+| Message public                  | `new_comment`       | le demandeur et l'assigné                        |
+| Note interne                    | `new_comment`       | l'assigné uniquement — jamais le demandeur (RG6) |
 
 Chaque notification est **persistée** (consultable après coup, compteur exact) puis **poussée** en temps réel (`notification:new`, room `user:<id>`). Marquer lue diffuse `notification:read` : le badge se synchronise entre les onglets de l'utilisateur. L'action métier étant déjà enregistrée, un échec de notification est journalisé sans faire échouer la requête.
 
 Côté client : cloche dans la barre supérieure (badge des non lues), panneau avec onglets Toutes / Non lues, « Tout marquer comme lu », pagination ; un clic ouvre le ticket et marque la notification lue ; un toast annonce chaque nouvelle notification, sauf celles du ticket déjà ouvert (mis à jour en direct, US07).
+
+### Incident de masse (US22)
+
+| Méthode | Route                                  | Accès    | Description                                                                                     |
+| ------- | -------------------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
+| GET     | `/incidents/similar?title=&category=`  | connecté | Incidents ouverts similaires pendant la saisie (≤ 5 ; titre, catégorie, signalements — RG9)     |
+| POST    | `/tickets/:id/impacted`                | connecté | « Je suis aussi impacté » : rattachement au lieu d'un doublon                                   |
+| GET     | `/incidents/active`                    | connecté | Incidents annoncés en cours (bandeau), avec `mine` / `impactedByMe` calculés pour l'utilisateur |
+| GET     | `/incidents`                           | support  | Incidents groupés : à traiter et ≥ 3 signalements, ou annoncés — affichés en tête de file       |
+| POST    | `/tickets/:id/incident` `{ message? }` | support  | Annoncer un incident en cours : bandeau temps réel chez tous, notification, historique (RG5)    |
+| DELETE  | `/tickets/:id/incident`                | support  | Terminer l'annonce sans résoudre le ticket                                                      |
+
+**Modèle** : un incident est un **ticket ordinaire** auquel d'autres se rattachent (`impacted`), et non une collection à part : le support traite une seule fois (statut, assignation, discussion) et les personnes rattachées suivent en lecture seule (RG10 — `findTicketForUser(…, { readOnly: true })` pour le détail, la liste des messages et la room temps réel ; commentaire et transitions restent réservés au demandeur et au support). L'annonce prend fin **automatiquement à la résolution** (ou à la fermeture).
+
+**Suggestions** (`incidentService.findSimilar`, Aggregation Pipeline) : `$match` avec `$text` (index texte français, titre ×3) → score minimal → pertinence ×1,5 si même catégorie → incidents annoncés d'abord → 5 résultats. Les mots qui décrivent une panne sans dire **quoi** est touché (« marche », « plus », « bloqué »…) sont retirés de la recherche : absents des mots vides de MongoDB, ils rapprochaient « Internet ne marche plus » de « Teams : plus de notifications ». Le score minimal (≥ 1) écarte les simples mentions dans une description (score ≈ 0,6, contre ≥ 1,7 pour un mot du titre, mesuré sur la base de démonstration).
+
+**Rattachement atomique** : un seul `findOneAndUpdate` dont le filtre porte toutes les conditions (ticket à traiter, pas son propre ticket, pas déjà rattaché, visible selon RG9) avec `$push` + `$inc impactCount` : deux clics simultanés ne rattachent pas deux fois et le compteur reste exact. En cas de refus, le ticket est relu pour renvoyer l'erreur précise : `404` (invisible), `409 OWN_TICKET`, `409 ALREADY_IMPACTED`, `409 TICKET_NOT_ACTIVE`. Annonce : `409 INCIDENT_ALREADY_DECLARED`, `409 NO_ACTIVE_INCIDENT`.
+
+**Côté client** : suggestions sous le champ Titre (anti-rebond 400 ms, requête annulée si la saisie continue) ; bandeau dans la coque de l'application (tous les rôles), avec « Je suis aussi impacté » ; panneau « Incidents groupés » en tête de la file du support ; carte « Incident de masse » sur le détail (annoncer / terminer) ; pastilles « N » (signalements) et « Rattaché » dans les listes ; indicateur « doublons évités » sur le tableau de bord.
 
 ### Statistiques (admin)
 
@@ -697,20 +730,23 @@ Socket.io partage le serveur HTTP de l'API (même port ; en développement, Vite
 
 **Rooms d'un ticket :** `ticket:join` (avec accusé de réception `{ ok }`) recharge le compte puis applique RG1 via `findTicketForUser` : un collaborateur ne peut écouter que ses tickets (`NOT_FOUND` sinon). Le support rejoint en plus `ticket:<id>:staff`, seule room qui reçoit les notes internes (RG6).
 
-| Sens  | Événement           | Payload                           | Room cible                                            | Déclencheur                                                         |
-| ----- | ------------------- | --------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
-| C → S | `ticket:join`       | `ticketId`, ack `{ ok }`          | —                                                     | Ouverture du détail (droits vérifiés)                               |
-| C → S | `ticket:leave`      | `ticketId`                        | —                                                     | Sortie du détail                                                    |
-| S → C | `ticket:created`    | `{ ticket }` (résumé)             | `staff`                                               | POST /tickets — toast « Nouveau ticket » (US08)                     |
-| S → C | `ticket:changed`    | `{ ticketId }`                    | `staff` + `user:<demandeur>`                          | création, statut, priorité, assignation                             |
-| S → C | `ticket:updated`    | `{ ticket, people }`              | `ticket:<id>`                                         | statut, priorité, assignation (US07)                                |
-| S → C | `comment:created`   | `{ comment }`                     | `ticket:<id>`, ou `ticket:<id>:staff` si note interne | POST comment (US07)                                                 |
-| S → C | `notification:new`  | `{ notification }`                | `user:<id>`                                           | notification enregistrée (US15)                                     |
-| S → C | `notification:read` | `{ notificationId, unreadCount }` | `user:<id>`                                           | notification(s) marquée(s) lue(s) — badge synchronisé entre onglets |
+| Sens  | Événement           | Payload                                  | Room cible                                            | Déclencheur                                                         |
+| ----- | ------------------- | ---------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
+| C → S | `ticket:join`       | `ticketId`, ack `{ ok }`                 | —                                                     | Ouverture du détail (droits vérifiés)                               |
+| C → S | `ticket:leave`      | `ticketId`                               | —                                                     | Sortie du détail                                                    |
+| S → C | `ticket:created`    | `{ ticket }` (résumé)                    | `staff`                                               | POST /tickets — toast « Nouveau ticket » (US08)                     |
+| S → C | `ticket:changed`    | `{ ticketId }`                           | `staff` + `user:<demandeur>`                          | création, statut, priorité, assignation                             |
+| S → C | `ticket:updated`    | `{ ticket, people }`                     | `ticket:<id>`                                         | statut, priorité, assignation (US07)                                |
+| S → C | `comment:created`   | `{ comment }`                            | `ticket:<id>`, ou `ticket:<id>:staff` si note interne | POST comment (US07)                                                 |
+| S → C | `notification:new`  | `{ notification }`                       | `user:<id>`                                           | notification enregistrée (US15)                                     |
+| S → C | `notification:read` | `{ notificationId, unreadCount }`        | `user:<id>`                                           | notification(s) marquée(s) lue(s) — badge synchronisé entre onglets |
+| S → C | `incident:detected` | `{ ticket }` (résumé)                    | `staff`                                               | US22 — un ticket atteint 3 signalements (toast)                     |
+| S → C | `incident:declared` | `{ incident }` (sans donnée personnelle) | **tous les connectés**                                | US22 — incident annoncé : bandeau                                   |
+| S → C | `incident:ended`    | `{ ticketId }`                           | **tous les connectés**                                | US22 — résolution ou fin de l'annonce : bandeau retiré              |
 
 `ticket:changed` ne transporte qu'un identifiant : les listes sont paginées, filtrées et triées côté serveur, le client les recharge donc (regroupement sur 400 ms, sans état « chargement »). Le détail, lui, reçoit le ticket complet avec le même format que `GET /api/tickets/:id`.
 
-**Tests :** `npm run test:realtime` (script `server/scripts/realtime-check.mjs`) — 25 contrôles sur une base de démonstration : handshake refusé sans token, rooms et RG1, RG6, chaque événement (dont les notifications) reçu par les bonnes personnes et seulement elles, coupure de la connexion d’un compte désactivé (US14).
+**Tests :** `npm run test:realtime` (script `server/scripts/realtime-check.mjs`) — 33 contrôles sur une base de démonstration : handshake refusé sans token, rooms et RG1, RG6, chaque événement (dont les notifications) reçu par les bonnes personnes et seulement elles, incident de masse (seuil, annonce à tous, fin à la résolution, rattachés notifiés — US22), coupure de la connexion d’un compte désactivé (US14).
 
 ## 6. Exploitation statistique (Aggregation Pipeline)
 
@@ -745,6 +781,8 @@ Ticket.aggregate([
 **Période** : 7, 30 ou 90 **jours calendaires de Paris** (aujourd'hui compris), et non « maintenant − N × 24 h » : sinon le premier jour de la courbe serait partiel et le total de la courbe différerait de l'indicateur. Les jours sans ticket sont complétés à 0 côté serveur ; au-delà de 31 jours, la courbe passe **à la semaine** (lundi) pour rester lisible.
 
 **Index** : `explain()` sur la base de démonstration (`--history`, ~170 tickets) : le `$or` est servi par **trois `IXSCAN`** (`createdAt`, `resolvedAt`, `status`), aucun `COLLSCAN`. Un index **partiel** sur `resolvedAt` (`$type: 'date'`) n'était pas retenu par le planificateur pour `resolvedAt ≥ from` : index complet.
+
+**Tickets évités (US22)** : facette `incidents` du même `$facet` : `$unwind` des rattachements → ceux de la période → total (`avoided`, chaque rattachement remplace un doublon) et nombre d'incidents de masse (≥ 3 signalements). Affiché sous « Tickets déclarés ».
 
 **Temps réel** : la page se recharge (anti-rebond 1,5 s) à chaque `ticket:changed` de la room `staff` — les indicateurs suivent l'activité sans rechargement manuel.
 

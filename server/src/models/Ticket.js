@@ -19,6 +19,30 @@ const historySchema = new mongoose.Schema(
   { _id: false },
 );
 
+/**
+ * US22 — personne rattachée au ticket (« Je suis aussi impacté ») au lieu de créer un doublon.
+ * Imbriquée : relation bornée par la taille de l'entreprise, toujours lue avec le ticket,
+ * ajoutée par une écriture atomique ($push + $inc impactCount).
+ */
+const impactedSchema = new mongoose.Schema(
+  {
+    user: { type: ObjectId, ref: 'User', required: true },
+    at: { type: Date, default: Date.now },
+  },
+  { _id: false },
+);
+
+/** US22 — incident de masse annoncé par le support (bandeau chez tous les utilisateurs). */
+const incidentSchema = new mongoose.Schema(
+  {
+    declaredAt: { type: Date, required: true },
+    declaredBy: { type: ObjectId, ref: 'User', required: true },
+    message: { type: String, trim: true, maxlength: 300, default: '' },
+    endedAt: { type: Date, default: null },
+  },
+  { _id: false },
+);
+
 const ticketSchema = new mongoose.Schema(
   {
     // Numéro lisible, attribué automatiquement via Counter (voir hook pre('validate'))
@@ -57,6 +81,11 @@ const ticketSchema = new mongoose.Schema(
     createdBy: { type: ObjectId, ref: 'User', required: true },
     assignedTo: { type: ObjectId, ref: 'User', default: null },
     history: { type: [historySchema], default: [] },
+    // US22 — incident de masse
+    impacted: { type: [impactedSchema], default: [] },
+    // Dénormalisé (= impacted.length) : tri / filtre des incidents groupés et statistiques sans $size
+    impactCount: { type: Number, default: 0, min: 0 },
+    incident: { type: incidentSchema, default: null },
     // Dates dérivées, stockées pour simplifier les statistiques (délais de prise en charge / résolution)
     firstResponseAt: { type: Date, default: null },
     resolvedAt: { type: Date, default: null },
@@ -125,5 +154,14 @@ ticketSchema.index({ createdAt: -1 });
 // Index complet (et non partiel « $type: date ») : le planificateur ne déduit pas qu'un
 // { resolvedAt: { $gte: date } } entre dans un index partiel, et repasserait en COLLSCAN (vérifié par explain())
 ticketSchema.index({ resolvedAt: -1 });
+
+// US22 — « Mes tickets » d'un collaborateur rattaché à l'incident d'un autre (index multiclé)
+ticketSchema.index({ 'impacted.user': 1 });
+// US22 — incidents similaires pendant la saisie : recherche plein texte (racinisation française,
+// mots vides ignorés : « panne de la messagerie » trouve « Messagerie en panne »)
+ticketSchema.index(
+  { title: 'text', description: 'text' },
+  { weights: { title: 3, description: 1 }, default_language: 'french', name: 'ticket_text' },
+);
 
 export const Ticket = mongoose.model('Ticket', ticketSchema);
