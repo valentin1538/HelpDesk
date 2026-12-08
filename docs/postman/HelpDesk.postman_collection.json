@@ -2768,6 +2768,302 @@
           ]
         }
       ]
+    },
+    {
+      "name": "09 — Priorité (US12)",
+      "description": "Changement de priorité du ticket du dossier 04 par le support : priorityRank resynchronisé (tri de la file) et entrée « priority_changed » dans l’historique.",
+      "item": [
+        {
+          "name": "Priorité — sans token → 401",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{commentTicketId}}/priority",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{commentTicketId}}", "priority"]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"priority\": \"critical\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401 UNAUTHORIZED', () => {",
+                  "  pm.response.to.have.status(401);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Demandeur → 403",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{commentTicketId}}/priority",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{commentTicketId}}", "priority"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"priority\": \"critical\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Le demandeur choisit la priorité à la création (US02) ; ensuite, seul le support la modifie."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 FORBIDDEN', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Valeur invalide → 400",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{commentTicketId}}/priority",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{commentTicketId}}", "priority"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"priority\": \"urgent\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});",
+                  "pm.test('Détail sur priority', () => pm.expect(pm.response.json().error.details).to.have.property('priority'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Technicien — passer en critique",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{commentTicketId}}/priority",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{commentTicketId}}", "priority"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"priority\": \"critical\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { ticket } = pm.response.json();",
+                  "pm.test('200 + priorité critique, rang 4', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(ticket.priority).to.eql('critical');",
+                  "  pm.expect(ticket.priorityRank).to.eql(4);",
+                  "});",
+                  "pm.test('Historique « priority_changed »', () => {",
+                  "  const last = ticket.history.at(-1);",
+                  "  pm.expect(last.action).to.eql('priority_changed');",
+                  "  pm.expect(last.from).to.eql('medium');",
+                  "  pm.expect(last.to).to.eql('critical');",
+                  "  pm.expect(last.by._id).to.eql(pm.collectionVariables.get('techId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "File du support — le ticket remonte en tête des critiques",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?status=open&priority=critical",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets?status=open&priority=critical"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + ticket présent parmi les critiques', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().tickets.map((t) => t._id)).to.include(pm.collectionVariables.get('commentTicketId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ticket fermé → 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{ticketId}}/priority",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{ticketId}}", "priority"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"priority\": \"low\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 TICKET_CLOSED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('TICKET_CLOSED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -134,3 +134,32 @@ async function notifyAssignee(ticket, recipientId, actor) {
     console.error('Notification d’assignation non enregistrée :', err.message);
   }
 }
+
+/**
+ * US12 — Changement de priorité par le support (le demandeur la choisit à la création, US02).
+ *  - support uniquement : le demandeur reçoit 403 sur son ticket (404 sur celui d'un autre, RG1)
+ *  - ticket fermé : 409 TICKET_CLOSED
+ *  - priorityRank resynchronisé par le modèle (hook pre('validate')), donc le tri de la file suit
+ *  - entrée d'historique « priority_changed » (RG5) ; même priorité → rien à faire
+ */
+export async function changePriority(ticketId, priority, actor) {
+  const ticket = await findTicketForUser(ticketId, actor);
+  if (!isStaff(actor)) throw AppError.forbidden('Seul le support peut changer la priorité');
+  if (ticket.status === 'closed') {
+    throw new AppError(409, 'TICKET_CLOSED', 'La priorité d’un ticket fermé ne peut plus changer');
+  }
+
+  const from = ticket.priority;
+  if (from === priority) return populateTicket(ticket);
+
+  ticket.priority = priority;
+  ticket.history.push({
+    action: 'priority_changed',
+    from,
+    to: priority,
+    by: actor._id,
+    at: new Date(),
+  });
+  await ticket.save();
+  return populateTicket(ticket);
+}

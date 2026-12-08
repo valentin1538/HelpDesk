@@ -18,7 +18,7 @@ router.get('/health', (req, res) => {
 router.use('/auth', authRoutes); // US01
 router.use('/staff', staffRoutes); // US11 (GET / : membres actifs du support)
 router.use('/tickets', ticketRoutes); // US02 (POST /), US03 / US04 (GET /), US05 (GET /:id)
-router.use('/tickets', ticketWorkflowRoutes); // US05 (PATCH /:id/status, /:id/assign)
+router.use('/tickets', ticketWorkflowRoutes); // US05 (PATCH /:id/status, /:id/assign), US12 (/:id/priority)
 router.use('/tickets/:id/comments', commentRoutes); // US06 (GET /, POST /)
 // router.use('/users', userRoutes);             // US14
 // router.use('/notifications', notificationRoutes); // US15

@@ -484,14 +484,15 @@ Les gardes du client améliorent l'expérience ; **la sécurité reste assurée 
 
 ### Tickets
 
-| Méthode | Route                 | Accès                                       | Description                                                                                                                      |
-| ------- | --------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| GET     | `/tickets`            | connecté                                    | Liste paginée. `user` : ses tickets (RG1). Filtres `?status=&priority=&category=&assignedTo=&createdBy=me&q=&sort=&page=&limit=` |
-| POST    | `/tickets`            | connecté                                    | Créer un ticket                                                                                                                  |
-| GET     | `/tickets/:id`        | propriétaire / staff                        | Détail + historique                                                                                                              |
-| PATCH   | `/tickets/:id`        | staff (titre/desc : propriétaire si `open`) | Modifier titre, description, catégorie, priorité                                                                                 |
-| PATCH   | `/tickets/:id/status` | staff ; user pour `closed` / réouverture    | `{ status }` — transitions RG3                                                                                                   |
-| PATCH   | `/tickets/:id/assign` | tech (soi-même) / admin                     | `{ assignedTo }`                                                                                                                 |
+| Méthode | Route                   | Accès                                       | Description                                                                                                                      |
+| ------- | ----------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| GET     | `/tickets`              | connecté                                    | Liste paginée. `user` : ses tickets (RG1). Filtres `?status=&priority=&category=&assignedTo=&createdBy=me&q=&sort=&page=&limit=` |
+| POST    | `/tickets`              | connecté                                    | Créer un ticket                                                                                                                  |
+| GET     | `/tickets/:id`          | propriétaire / staff                        | Détail + historique                                                                                                              |
+| PATCH   | `/tickets/:id`          | staff (titre/desc : propriétaire si `open`) | Modifier titre, description, catégorie, priorité                                                                                 |
+| PATCH   | `/tickets/:id/status`   | staff ; user pour `closed` / réouverture    | `{ status }` — transitions RG3                                                                                                   |
+| PATCH   | `/tickets/:id/assign`   | tech (soi-même) / admin                     | `{ assignedTo }`                                                                                                                 |
+| PATCH   | `/tickets/:id/priority` | support                                     | `{ priority }` — US12                                                                                                            |
 
 **Détail de la liste (US03 « Mes tickets », US04 « File du support »)** — une seule route `GET /tickets`, `routes/ticketRoutes.js`, `services/ticketService.js`.
 
@@ -557,6 +558,14 @@ stateDiagram-v2
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PATCH /tickets/:id/status` `{ status }`                           | RG3 transitions ci-dessus ; RG2 l'auteur ne peut que fermer ou rouvrir un ticket **résolu** ; RG4 passage en cours sans assigné → assigné à l'agent ; RG5 entrée `status_changed` (+ `assigned`) ; dates : `firstResponseAt` (1ʳᵉ prise en charge), `resolvedAt` (effacée à la réouverture), `closedAt`     | `200 { ticket }` · `400` statut / id invalide · `403` action réservée au support · `404` ticket inexistant **ou d'un autre utilisateur** · `409 INVALID_TRANSITION` (`details.allowed`) · `409 CONCURRENT_UPDATE` |
 | `PATCH /tickets/:id/assign` `{ assignedTo: <id> \| "me" \| null }` | Support uniquement ; un technicien ne peut que **se** l'assigner, et seulement si le ticket est libre ; l'admin assigne à tout membre **actif** du support ou désassigne (`null`) ; ticket fermé non réassignable ; idempotent ; entrée `assigned` (`from` / `to`) ; `firstResponseAt` à la 1ʳᵉ assignation | `200 { ticket }` · `400 INVALID_ASSIGNEE` · `403` · `404` · `409 ALREADY_ASSIGNED` · `409 TICKET_CLOSED` · `409 CONCURRENT_UPDATE`                                                                                |
+
+**Changement de priorité (US12)** — `PATCH /tickets/:id/priority` `{ priority }`, même fichier de routes et même service que le cycle de vie.
+
+- Le demandeur choisit la priorité à la création (US02) ; ensuite **seul le support** la modifie : `403` pour le demandeur sur son ticket, `404` sur celui d'un autre (RG1).
+- `priorityRank` est resynchronisé par le modèle (hook `pre('validate')`) : le ticket change de place dans la file du support (tri par urgence, US04) dès l'enregistrement.
+- Entrée d'historique `priority_changed` (`from` / `to` / `by`), affichée dans la frise « Karim a changé la priorité Moyenne → Critique » avec les badges de priorité. Même priorité → aucune écriture.
+- Réponses : `200 { ticket }` · `400` valeur invalide · `401` · `403` · `404` · `409 TICKET_CLOSED` · `409 CONCURRENT_UPDATE` (verrou optimiste).
+- Côté client : la ligne « Priorité » du panneau Gestion devient un sélecteur pour le support tant que le ticket n'est pas fermé (liseré à la couleur de la priorité).
 
 **Choix de conception**
 

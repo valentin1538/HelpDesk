@@ -759,11 +759,15 @@
   min-width: 0;
   margin: 0;
 }
-/* US11 — sélecteur d'assignation (admin) dans le panneau Gestion */
-.assignee-select.input {
+/* US11 / US12 — sélecteurs du panneau Gestion (assignation par l'admin, priorité par le support) */
+.property-select.input {
   min-height: 36px;
   padding: 6px 10px;
   font-size: var(--text-sm);
+}
+/* priorité : liseré à la couleur de la priorité, comme l'icône du badge */
+.property-select.input[class*='priority-'] {
+  border-left: 3px solid var(--priority-color);
 }
 .person {
   display: inline-flex;

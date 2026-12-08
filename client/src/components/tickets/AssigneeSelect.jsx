@@ -10,7 +10,7 @@ export default function AssigneeSelect({ ticket, staff, disabled, onAssign }) {
   const outsider = ticket.assignedTo && !staff.some((m) => m._id === current);
   return (
     <select
-      className="input assignee-select"
+      className="input property-select"
       aria-label="Assigner le ticket à"
       value={current}
       disabled={disabled}

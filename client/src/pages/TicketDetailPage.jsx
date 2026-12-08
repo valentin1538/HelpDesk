@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, CircleAlert, FileSearch, RefreshCw } from 'lucide-react';
 import { Link, useParams } from 'react-router';
-import { assignTicket, changeStatus, getTicket } from '../api/tickets.js';
+import { assignTicket, changePriority, changeStatus, getTicket } from '../api/tickets.js';
 import AssigneeSelect from '../components/tickets/AssigneeSelect.jsx';
 import CommentThread from '../components/tickets/CommentThread.jsx';
 import PriorityBadge from '../components/tickets/PriorityBadge.jsx';
+import PrioritySelect from '../components/tickets/PrioritySelect.jsx';
 import StatusBadge from '../components/tickets/StatusBadge.jsx';
 import TicketHistory from '../components/tickets/TicketHistory.jsx';
 import Avatar from '../components/ui/Avatar.jsx';
@@ -98,10 +99,8 @@ export default function TicketDetailPage() {
     setPending(action.key);
     setActionError(null);
     try {
-      const ticket =
-        action.run.type === 'status'
-          ? await changeStatus(id, action.run.value)
-          : await assignTicket(id, action.run.value);
+      const run = { status: changeStatus, priority: changePriority, assign: assignTicket };
+      const ticket = await run[action.run.type](id, action.run.value);
       // la réponse contient le ticket à jour ; on complète l'annuaire avec le nouvel assigné
       setData((current) => ({
         ticket,
@@ -236,7 +235,17 @@ export default function TicketDetailPage() {
               </dd>
               <dt>Priorité</dt>
               <dd>
-                <PriorityBadge priority={ticket.priority} />
+                {isStaff(user) && ticket.status !== 'closed' ? (
+                  <PrioritySelect
+                    value={ticket.priority}
+                    disabled={pending !== null}
+                    onChange={(priority) =>
+                      runAction({ key: 'priority', run: { type: 'priority', value: priority } })
+                    }
+                  />
+                ) : (
+                  <PriorityBadge priority={ticket.priority} />
+                )}
               </dd>
               <dt>Assigné à</dt>
               <dd>
