@@ -3,10 +3,10 @@ import { body, param } from 'express-validator';
 import * as controller from '../controllers/ticketWorkflowController.js';
 import { authenticate } from '../middlewares/auth.js';
 import { validate } from '../middlewares/validate.js';
-import { STATUSES } from '../models/index.js';
+import { PRIORITIES, STATUSES } from '../models/index.js';
 
 /**
- * US05 — cycle de vie d'un ticket. Monté sur /api/tickets, dans un fichier à part
+ * US05 — cycle de vie d'un ticket (+ US12 : priorité). Monté sur /api/tickets, dans un fichier à part
  * des routes CRUD (US02, US04) pour que chacun travaille sans conflit Git.
  * Les règles de rôle (RG2, RG4…) sont dans le service, car elles dépendent du ticket.
  */
@@ -36,6 +36,18 @@ router.patch(
     .withMessage('assignedTo doit être un identifiant, "me" ou null'),
   validate,
   controller.assign,
+);
+
+// US12 — changement de priorité par le support
+router.patch(
+  '/:id/priority',
+  authenticate,
+  idRule,
+  body('priority')
+    .custom((v) => typeof v === 'string' && PRIORITIES.includes(v))
+    .withMessage(`Priorité invalide (valeurs possibles : ${PRIORITIES.join(', ')})`),
+  validate,
+  controller.changePriority,
 );
 
 export default router;

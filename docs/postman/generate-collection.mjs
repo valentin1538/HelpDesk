@@ -740,6 +740,70 @@ pm.test('Historisé (entrée « assigned »)', () => {
         }),
       ],
     },
+    {
+      name: '09 — Priorité (US12)',
+      description:
+        'Changement de priorité du ticket du dossier 04 par le support : priorityRank resynchronisé (tri de la file) et entrée « priority_changed » dans l’historique.',
+      item: [
+        req('Priorité — sans token → 401', {
+          method: 'PATCH',
+          path: '/tickets/{{commentTicketId}}/priority',
+          body: { priority: 'critical' },
+          tests: expectError(401, 'UNAUTHORIZED'),
+        }),
+        req('Demandeur → 403', {
+          method: 'PATCH',
+          path: '/tickets/{{commentTicketId}}/priority',
+          auth: 'userToken',
+          body: { priority: 'critical' },
+          description:
+            'Le demandeur choisit la priorité à la création (US02) ; ensuite, seul le support la modifie.',
+          tests: expectError(403, 'FORBIDDEN'),
+        }),
+        req('Valeur invalide → 400', {
+          method: 'PATCH',
+          path: '/tickets/{{commentTicketId}}/priority',
+          auth: 'techToken',
+          body: { priority: 'urgent' },
+          tests: `${expectError(400, 'VALIDATION_ERROR')}
+pm.test('Détail sur priority', () => pm.expect(pm.response.json().error.details).to.have.property('priority'));`,
+        }),
+        req('Technicien — passer en critique', {
+          method: 'PATCH',
+          path: '/tickets/{{commentTicketId}}/priority',
+          auth: 'techToken',
+          body: { priority: 'critical' },
+          tests: `const { ticket } = pm.response.json();
+pm.test('200 + priorité critique, rang 4', () => {
+  pm.response.to.have.status(200);
+  pm.expect(ticket.priority).to.eql('critical');
+  pm.expect(ticket.priorityRank).to.eql(4);
+});
+pm.test('Historique « priority_changed »', () => {
+  const last = ticket.history.at(-1);
+  pm.expect(last.action).to.eql('priority_changed');
+  pm.expect(last.from).to.eql('medium');
+  pm.expect(last.to).to.eql('critical');
+  pm.expect(last.by._id).to.eql(pm.collectionVariables.get('techId'));
+});`,
+        }),
+        req('File du support — le ticket remonte en tête des critiques', {
+          path: '/tickets?status=open&priority=critical',
+          auth: 'techToken',
+          tests: `pm.test('200 + ticket présent parmi les critiques', () => {
+  pm.response.to.have.status(200);
+  pm.expect(pm.response.json().tickets.map((t) => t._id)).to.include(pm.collectionVariables.get('commentTicketId'));
+});`,
+        }),
+        req('Ticket fermé → 409', {
+          method: 'PATCH',
+          path: '/tickets/{{ticketId}}/priority',
+          auth: 'adminToken',
+          body: { priority: 'low' },
+          tests: expectError(409, 'TICKET_CLOSED'),
+        }),
+      ],
+    },
   ],
 };
 

@@ -31,9 +31,10 @@ npm run test:api
 | 06 — Mes tickets (US03)                                                                                                         | 6        | 401 sans token, RG1 (le collaborateur ne voit que ses tickets, même avec `assignedTo`), tri du plus récent, liste légère (référence, ni description ni historique), pagination et compteurs par statut, onglet Fermés, recherche par référence HD-XXXX, filtres invalides 400                                     |
 | 07 — File du support (US04)                                                                                                     | 8        | tous les tickets à traiter triés par urgence puis ancienneté, compteurs « Non assignés » / « Mes tickets », « Mes tickets » d’un technicien (`createdBy=me`), filtres non assignés / assignés à moi / à un technicien (admin), priorité + catégorie + pagination, paramètre répété 400, `assignedTo` invalide 400 |
 | 08 — Assignation par l’admin (US11)                                                                                             | 8        | équipe du support : 401, 403 collaborateur, technicien 200, admin 200 (membres actifs du support uniquement, charge `activeTickets`, ni email ni mot de passe) ; assignation par l’admin + historique, technicien qui assigne un collègue 403, collaborateur comme assigné 400, désassignation                    |
+| 09 — Priorité (US12)                                                                                                            | 6        | 401 sans token, demandeur 403, valeur invalide 400, technicien 200 (priorité critique, `priorityRank` 4, entrée `priority_changed` from / to / by), le ticket apparaît dans la file filtrée « critique », ticket fermé 409                                                                                        |
 | Un test commun à toute la collection vérifie que **chaque réponse d'erreur** respecte le format `{ error: { code, message } }`. |
 
-**Dernière exécution** : 61 requêtes, 182 assertions, 0 échec (base de test remplie par le seed, US11 comprise).
+**Dernière exécution** : 67 requêtes, 200 assertions, 0 échec (base de test remplie par le seed, US12 comprise).
 
 ## Ajouter les routes d'une nouvelle US
 
