@@ -660,22 +660,30 @@ Toutes les erreurs passent par un **middleware unique** (`middlewares/errorHandl
 
 ## 5. Temps réel — Socket.io
 
-**Connexion :** `io(URL, { auth: { token } })` → middleware serveur vérifie le JWT, attache `socket.user`, rejoint automatiquement :
+Socket.io partage le serveur HTTP de l'API (même port ; en développement, Vite relaie `/socket.io`). Code : `server/src/socket/` (`index.js` connexion et rooms, `emitters.js` diffusion, `rooms.js` noms des rooms) ; client : `SocketProvider`, hooks `useSocketEvent` / `useTicketRoom`.
 
-- `user:<userId>` (notifications personnelles)
-- `staff` si rôle `technician` ou `admin`
+**Principe : le socket ne fait que pousser.** Toute écriture passe par l'API REST, qui valide (rôles, RG1 à RG8), enregistre, puis diffuse. Le client n'émet que `ticket:join` / `ticket:leave`. Conséquences : une seule source de vérité, aucune règle métier dupliquée côté socket, et un client qui rate un événement (coupure réseau) retrouve l'état exact en rechargeant — ce que font les pages après une reconnexion.
 
-| Sens  | Événement          | Payload                               | Room cible                                                | Déclencheur                             |
-| ----- | ------------------ | ------------------------------------- | --------------------------------------------------------- | --------------------------------------- |
-| C → S | `ticket:join`      | `{ ticketId }`                        | —                                                         | Ouverture d'un ticket (droits vérifiés) |
-| C → S | `ticket:leave`     | `{ ticketId }`                        | —                                                         | Fermeture de la page                    |
-| S → C | `ticket:created`   | ticket                                | `staff`                                                   | POST /tickets                           |
-| S → C | `ticket:updated`   | `{ ticketId, changes, historyEntry }` | `ticket:<id>` + `staff`                                   | statut / priorité / assignation         |
-| S → C | `comment:created`  | comment                               | `ticket:<id>` (internes : sockets staff uniquement — RG6) | POST comment                            |
-| S → C | `notification:new` | notification                          | `user:<id>`                                               | toute notification persistée            |
-| C ↔ S | `typing`           | `{ ticketId, isTyping }`              | `ticket:<id>` (sauf émetteur)                             | COULD US16                              |
+**Connexion :** `io({ auth: { token } })`. Un middleware `io.use` applique les mêmes règles que `authenticate` : JWT valide, compte existant et actif (RG8), sinon la connexion est refusée (`connect_error`). La connexion est coupée à l'expiration du JWT. Rooms rejointes automatiquement :
 
-Pour les notes internes : room dédiée `ticket:<id>:staff` rejointe uniquement par les sockets staff.
+- `user:<userId>` — événements personnels (« Mes tickets », notifications)
+- `staff` — si rôle `technician` ou `admin`
+
+**Rooms d'un ticket :** `ticket:join` (avec accusé de réception `{ ok }`) recharge le compte puis applique RG1 via `findTicketForUser` : un collaborateur ne peut écouter que ses tickets (`NOT_FOUND` sinon). Le support rejoint en plus `ticket:<id>:staff`, seule room qui reçoit les notes internes (RG6).
+
+| Sens  | Événement          | Payload                  | Room cible                                            | Déclencheur                                     |
+| ----- | ------------------ | ------------------------ | ----------------------------------------------------- | ----------------------------------------------- |
+| C → S | `ticket:join`      | `ticketId`, ack `{ ok }` | —                                                     | Ouverture du détail (droits vérifiés)           |
+| C → S | `ticket:leave`     | `ticketId`               | —                                                     | Sortie du détail                                |
+| S → C | `ticket:created`   | `{ ticket }` (résumé)    | `staff`                                               | POST /tickets — toast « Nouveau ticket » (US08) |
+| S → C | `ticket:changed`   | `{ ticketId }`           | `staff` + `user:<demandeur>`                          | création, statut, priorité, assignation         |
+| S → C | `ticket:updated`   | `{ ticket, people }`     | `ticket:<id>`                                         | statut, priorité, assignation (US07)            |
+| S → C | `comment:created`  | `{ comment }`            | `ticket:<id>`, ou `ticket:<id>:staff` si note interne | POST comment (US07)                             |
+| S → C | `notification:new` | `{ notification }`       | `user:<id>`                                           | notification enregistrée (US15)                 |
+
+`ticket:changed` ne transporte qu'un identifiant : les listes sont paginées, filtrées et triées côté serveur, le client les recharge donc (regroupement sur 400 ms, sans état « chargement »). Le détail, lui, reçoit le ticket complet avec le même format que `GET /api/tickets/:id`.
+
+**Tests :** `npm run test:realtime` (script `server/scripts/realtime-check.mjs`) — 17 contrôles sur une base de démonstration : handshake refusé sans token, rooms et RG1, RG6, chaque événement reçu par les bonnes personnes et seulement elles.
 
 ## 6. Exploitation statistique (Aggregation Pipeline)
 

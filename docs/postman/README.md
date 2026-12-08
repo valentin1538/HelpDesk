@@ -19,6 +19,13 @@ Stack démarrée (`docker compose up`) et comptes de démo présents, puis à la
 npm run test:api
 ```
 
+Le temps réel (Socket.io) ne se teste pas avec Postman : un script dédié vérifie les rooms et les événements sur la même base de démonstration.
+
+```bash
+npm run test:realtime                                 # API sur http://localhost:5000
+API_URL=http://localhost:5001 npm run test:realtime   # autre adresse
+```
+
 ## Contenu
 
 | Dossier                                                                                                                         | Requêtes | Ce qui est vérifié                                                                                                                                                                                                                                                                                                |

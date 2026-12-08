@@ -130,6 +130,14 @@ Estimation en points (1 = très simple, 8 = complexe).
 | US19 | Note de satisfaction à la clôture                         | 2   |
 | US20 | Recherche plein texte sur les tickets                     | 2   |
 
+### Différenciation — incident de masse
+
+| ID   | User story                                                                                                                                                                                                                        | Pts | Sprint |
+| ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ------ |
+| US22 | En tant que collaborateur, je veux savoir qu'un incident identique est déjà signalé et m'y rattacher en un clic ; en tant que support, je veux voir ces signalements regroupés en un incident de masse et prévenir tout le monde. | 8   | S5     |
+
+**Justification métier (US22)** : lors d'une panne générale (messagerie, Wi-Fi, VPN), des dizaines de tickets identiques arrivent en quelques minutes : ils noient la file (P3) et dispersent l'information (P1). Proposer les incidents similaires pendant la saisie évite les doublons ; regrouper les signalements donne au support une vue de l'impact réel ; un bandeau temps réel prévient tous les collaborateurs qu'un incident est connu et en cours, ce qui réduit encore le nombre de tickets. La fonctionnalité s'appuie sur les deux briques techniques imposées : Socket.io (bandeau, regroupement en direct) et l'Aggregation Pipeline (détection, tickets évités).
+
 ### WON'T — pas dans cette version
 
 Création de ticket par e-mail, SSO entreprise, app mobile.
