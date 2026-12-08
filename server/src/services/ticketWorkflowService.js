@@ -1,6 +1,20 @@
 import { STAFF_ROLES, STATUS_TRANSITIONS, User } from '../models/index.js';
 import { AppError } from '../utils/AppError.js';
-import { findTicketForUser, isStaff, populateTicket } from './ticketAccess.js';
+import { emitTicketUpdated } from '../socket/emitters.js';
+import { notifyAssigned, notifyStatusChanged } from './notificationService.js';
+import { findTicketForUser, isStaff, populateTicket, withPeople } from './ticketAccess.js';
+
+/**
+ * Enregistre puis diffuse (US07) : les participants qui ont le ticket ouvert le voient changer
+ * sans recharger, les listes (file, « Mes tickets ») sont prévenues.
+ */
+async function saveAndBroadcast(ticket) {
+  await ticket.save();
+  await populateTicket(ticket);
+  const { people } = await withPeople(ticket);
+  emitTicketUpdated(ticket, people);
+  return ticket;
+}
 
 /** RG2 — transitions qu'un utilisateur (non support) peut faire sur SON ticket. */
 const USER_TRANSITIONS = Object.freeze({
@@ -57,8 +71,9 @@ export async function changeStatus(ticketId, newStatus, actor) {
   if (from === 'resolved' && newStatus === 'in_progress') ticket.resolvedAt = null; // réouverture
   if (newStatus === 'closed') ticket.closedAt = now;
 
-  await ticket.save();
-  return populateTicket(ticket);
+  await saveAndBroadcast(ticket);
+  await notifyStatusChanged(ticket, actor); // F10 — demandeur et assigné prévenus
+  return ticket;
 }
 
 /**
@@ -66,6 +81,7 @@ export async function changeStatus(ticketId, newStatus, actor) {
  *  - un technicien ne peut s'assigner qu'à lui-même (« prendre en charge »)
  *  - un administrateur peut assigner à n'importe quel membre actif du support, ou désassigner (null)
  *  - un ticket fermé ne peut plus être réassigné
+ *  - US11 : le membre du support à qui un autre assigne le ticket reçoit une notification « ticket_assigned »
  * @param assigneeId  ObjectId, 'me' ou null
  */
 export async function assignTicket(ticketId, assigneeId, actor) {
@@ -111,6 +127,35 @@ export async function assignTicket(ticketId, assigneeId, actor) {
   ticket.history.push({ action: 'assigned', from: previous, to: targetId, by: actor._id, at: now });
   if (targetId && !ticket.firstResponseAt) ticket.firstResponseAt = now;
 
-  await ticket.save();
-  return populateTicket(ticket);
+  await saveAndBroadcast(ticket);
+  if (targetId && targetId !== String(actor._id)) await notifyAssigned(ticket, targetId, actor);
+  return ticket;
+}
+
+/**
+ * US12 — Changement de priorité par le support (le demandeur la choisit à la création, US02).
+ *  - support uniquement : le demandeur reçoit 403 sur son ticket (404 sur celui d'un autre, RG1)
+ *  - ticket fermé : 409 TICKET_CLOSED
+ *  - priorityRank resynchronisé par le modèle (hook pre('validate')), donc le tri de la file suit
+ *  - entrée d'historique « priority_changed » (RG5) ; même priorité → rien à faire
+ */
+export async function changePriority(ticketId, priority, actor) {
+  const ticket = await findTicketForUser(ticketId, actor);
+  if (!isStaff(actor)) throw AppError.forbidden('Seul le support peut changer la priorité');
+  if (ticket.status === 'closed') {
+    throw new AppError(409, 'TICKET_CLOSED', 'La priorité d’un ticket fermé ne peut plus changer');
+  }
+
+  const from = ticket.priority;
+  if (from === priority) return populateTicket(ticket);
+
+  ticket.priority = priority;
+  ticket.history.push({
+    action: 'priority_changed',
+    from,
+    to: priority,
+    by: actor._id,
+    at: new Date(),
+  });
+  return saveAndBroadcast(ticket);
 }

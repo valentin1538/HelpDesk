@@ -1,4 +1,4 @@
-import { STAFF_ROLES, Ticket } from '../models/index.js';
+import { STAFF_ROLES, Ticket, User } from '../models/index.js';
 import { AppError } from '../utils/AppError.js';
 
 export const isStaff = (user) => STAFF_ROLES.includes(user.role);
@@ -29,4 +29,28 @@ export function populateTicket(ticket) {
     { path: 'assignedTo', select: USER_PUBLIC_FIELDS },
     { path: 'history.by', select: 'firstName lastName role' },
   ]);
+}
+
+/**
+ * Annuaire des personnes citées dans l'historique d'assignation (les champs from / to n'y sont
+ * que des identifiants) : { ticket, people } permet au client d'afficher un historique lisible.
+ * Utilisé par le détail (GET) et par l'événement temps réel `ticket:updated`.
+ */
+export async function withPeople(ticket) {
+  const ids = new Set();
+  for (const entry of ticket.history) {
+    if (entry.action !== 'assigned') continue;
+    if (entry.from) ids.add(entry.from);
+    if (entry.to) ids.add(entry.to);
+  }
+  const users = ids.size
+    ? await User.find({ _id: { $in: [...ids] } }).select('firstName lastName role')
+    : [];
+  const people = Object.fromEntries(
+    users.map((u) => [
+      String(u._id),
+      { firstName: u.firstName, lastName: u.lastName, role: u.role },
+    ]),
+  );
+  return { ticket, people };
 }

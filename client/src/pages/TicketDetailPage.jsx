@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, ChevronRight, CircleAlert, FileSearch, RefreshCw } from 'lucide-react';
-import { Link, useParams } from 'react-router';
-import { assignTicket, changeStatus, getTicket } from '../api/tickets.js';
+import { Link, useLocation, useParams } from 'react-router';
+import { assignTicket, changePriority, changeStatus, getTicket } from '../api/tickets.js';
+import AssigneeSelect from '../components/tickets/AssigneeSelect.jsx';
 import CommentThread from '../components/tickets/CommentThread.jsx';
 import PriorityBadge from '../components/tickets/PriorityBadge.jsx';
+import PrioritySelect from '../components/tickets/PrioritySelect.jsx';
 import StatusBadge from '../components/tickets/StatusBadge.jsx';
 import TicketHistory from '../components/tickets/TicketHistory.jsx';
 import Avatar from '../components/ui/Avatar.jsx';
@@ -15,6 +17,8 @@ import PageHeader from '../components/ui/PageHeader.jsx';
 import { CATEGORY_LABELS, ROLE_LABELS, STATUS_LABELS } from '../constants/labels.js';
 import { availableActions, isStaff } from '../constants/workflow.js';
 import { useAuth } from '../hooks/useAuth.js';
+import { useSocketEvent, useTicketRoom } from '../hooks/useSocket.js';
+import { useStaff } from '../hooks/useStaff.js';
 import { formatDateTime, formatRelative, fullName } from '../utils/format.js';
 
 /** Message d'erreur d'action en langage utilisateur (jamais de valeur technique comme « waiting_user »). */
@@ -63,11 +67,15 @@ function DetailSkeleton() {
 // US05 — Détail d'un ticket et actions du cycle de vie
 export default function TicketDetailPage() {
   const { id } = useParams();
+  const location = useLocation();
   const { user } = useAuth();
   const [data, setData] = useState(null); // { ticket, people }
   const [loadError, setLoadError] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [pending, setPending] = useState(null); // clé de l'action en cours
+  // US11 — l'admin assigne le ticket à un membre du support depuis le panneau Gestion
+  const isAdmin = user.role === 'admin';
+  const [staff, reloadStaff] = useStaff(isAdmin);
 
   const load = useCallback(async () => {
     setActionError(null);
@@ -78,6 +86,22 @@ export default function TicketDetailPage() {
       setLoadError(err);
     }
   }, [id]);
+
+  // US07 — le ticket ouvert se met à jour en direct (statut, assignation, priorité, historique).
+  // Après une reconnexion, on recharge ticket et discussion pour rattraper ce qui a été manqué.
+  const [syncKey, setSyncKey] = useState(0);
+  useTicketRoom(id, () => {
+    load();
+    setSyncKey((k) => k + 1);
+  });
+  useSocketEvent('ticket:updated', (payload) => {
+    if (payload.ticket._id !== id) return;
+    setData((current) => ({
+      ticket: payload.ticket,
+      people: { ...current?.people, ...payload.people },
+    }));
+    if (isAdmin) reloadStaff(); // la charge de chaque membre du support a pu changer
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -93,10 +117,8 @@ export default function TicketDetailPage() {
     setPending(action.key);
     setActionError(null);
     try {
-      const ticket =
-        action.run.type === 'status'
-          ? await changeStatus(id, action.run.value)
-          : await assignTicket(id, action.run.value);
+      const run = { status: changeStatus, priority: changePriority, assign: assignTicket };
+      const ticket = await run[action.run.type](id, action.run.value);
       // la réponse contient le ticket à jour ; on complète l'annuaire avec le nouvel assigné
       setData((current) => ({
         ticket,
@@ -104,6 +126,7 @@ export default function TicketDetailPage() {
           ? { ...current.people, [ticket.assignedTo._id]: ticket.assignedTo }
           : current.people,
       }));
+      if (isAdmin && action.run.type === 'assign') reloadStaff(); // charge de chacun à jour
     } catch (err) {
       setActionError(err);
     } finally {
@@ -111,9 +134,13 @@ export default function TicketDetailPage() {
     }
   }
 
-  const backLink = isStaff(user)
-    ? { to: '/queue', label: 'File du support' }
-    : { to: '/tickets', label: 'Mes tickets' };
+  // Fil d'Ariane : retour à la liste d'où l'on vient (avec ses filtres), sinon liste par défaut du rôle
+  const from = location.state?.from;
+  const backLink = from
+    ? { to: from, label: from.startsWith('/queue') ? 'File du support' : 'Mes tickets' }
+    : isStaff(user)
+      ? { to: '/queue', label: 'File du support' }
+      : { to: '/tickets', label: 'Mes tickets' };
 
   if (loadError) {
     const notFound = ['NOT_FOUND', 'VALIDATION_ERROR', 'INVALID_ID'].includes(loadError.code);
@@ -175,7 +202,7 @@ export default function TicketDetailPage() {
           </Card>
 
           <Card title="Discussion">
-            <CommentThread key={ticket._id} ticket={ticket} />
+            <CommentThread key={`${ticket._id}#${syncKey}`} ticket={ticket} />
           </Card>
 
           <Card title="Historique">
@@ -230,11 +257,35 @@ export default function TicketDetailPage() {
               </dd>
               <dt>Priorité</dt>
               <dd>
-                <PriorityBadge priority={ticket.priority} />
+                {isStaff(user) && ticket.status !== 'closed' ? (
+                  <PrioritySelect
+                    value={ticket.priority}
+                    disabled={pending !== null}
+                    onChange={(priority) =>
+                      runAction({ key: 'priority', run: { type: 'priority', value: priority } })
+                    }
+                  />
+                ) : (
+                  <PriorityBadge priority={ticket.priority} />
+                )}
               </dd>
               <dt>Assigné à</dt>
               <dd>
-                <Person person={ticket.assignedTo} />
+                {isAdmin && ticket.status !== 'closed' && staff.length > 0 ? (
+                  <AssigneeSelect
+                    ticket={ticket}
+                    staff={staff}
+                    disabled={pending !== null}
+                    onAssign={(assigneeId) =>
+                      runAction({
+                        key: 'assign-select',
+                        run: { type: 'assign', value: assigneeId },
+                      })
+                    }
+                  />
+                ) : (
+                  <Person person={ticket.assignedTo} />
+                )}
               </dd>
               <dt>Demandeur</dt>
               <dd>

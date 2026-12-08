@@ -404,7 +404,8 @@ erDiagram
 | tickets       | `{ status: 1, priorityRank: -1, createdAt: 1 }` | file technicien : filtrée par statut, la plus urgente puis la plus ancienne d'abord |
 | tickets       | `{ assignedTo: 1, status: 1 }`                  | « mes tickets assignés », charge par technicien                                     |
 | comments      | `{ ticket: 1, createdAt: 1 }`                   | fil du ticket                                                                       |
-| notifications | `{ recipient: 1, read: 1, createdAt: -1 }`      | centre de notifications                                                             |
+| notifications | `{ recipient: 1, read: 1, createdAt: -1 }`      | onglet « Non lues » et compteur du badge (US15)                                     |
+| notifications | `{ recipient: 1, createdAt: -1 }`               | onglet « Toutes » : sans filtre sur `read`, l'index précédent ne couvre plus le tri |
 
 ### 3.9 Implémentation Mongoose
 
@@ -484,14 +485,36 @@ Les gardes du client améliorent l'expérience ; **la sécurité reste assurée 
 
 ### Tickets
 
-| Méthode | Route                 | Accès                                       | Description                                                                                                           |
-| ------- | --------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| GET     | `/tickets`            | connecté                                    | Liste paginée. `user` : ses tickets (RG1). Filtres `?status=&priority=&category=&assignedTo=me&q=&page=&limit=&sort=` |
-| POST    | `/tickets`            | connecté                                    | Créer un ticket                                                                                                       |
-| GET     | `/tickets/:id`        | propriétaire / staff                        | Détail + historique                                                                                                   |
-| PATCH   | `/tickets/:id`        | staff (titre/desc : propriétaire si `open`) | Modifier titre, description, catégorie, priorité                                                                      |
-| PATCH   | `/tickets/:id/status` | staff ; user pour `closed` / réouverture    | `{ status }` — transitions RG3                                                                                        |
-| PATCH   | `/tickets/:id/assign` | tech (soi-même) / admin                     | `{ assignedTo }`                                                                                                      |
+| Méthode | Route                   | Accès                                       | Description                                                                                                                      |
+| ------- | ----------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| GET     | `/tickets`              | connecté                                    | Liste paginée. `user` : ses tickets (RG1). Filtres `?status=&priority=&category=&assignedTo=&createdBy=me&q=&sort=&page=&limit=` |
+| POST    | `/tickets`              | connecté                                    | Créer un ticket                                                                                                                  |
+| GET     | `/tickets/:id`          | propriétaire / staff                        | Détail + historique                                                                                                              |
+| PATCH   | `/tickets/:id`          | staff (titre/desc : propriétaire si `open`) | Modifier titre, description, catégorie, priorité                                                                                 |
+| PATCH   | `/tickets/:id/status`   | staff ; user pour `closed` / réouverture    | `{ status }` — transitions RG3                                                                                                   |
+| PATCH   | `/tickets/:id/assign`   | tech (soi-même) / admin                     | `{ assignedTo }`                                                                                                                 |
+| PATCH   | `/tickets/:id/priority` | support                                     | `{ priority }` — US12                                                                                                            |
+
+**Détail de la liste (US03 « Mes tickets », US04 « File du support »)** — une seule route `GET /tickets`, `routes/ticketRoutes.js`, `services/ticketService.js`.
+
+| Paramètre       | Valeurs                                                  | Effet                                                                                              |
+| --------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `status`        | un statut, ou plusieurs séparés par des virgules         | onglets ; « À traiter » = `open,in_progress,waiting_user`                                          |
+| `priority`      | `low` · `medium` · `high` · `critical`                   | filtre                                                                                             |
+| `category`      | `hardware` · `software` · `network` · `access` · `other` | filtre                                                                                             |
+| `assignedTo`    | `me` · `none` · identifiant                              | **support uniquement** (ignoré pour un `user`)                                                     |
+| `createdBy`     | `me`                                                     | « Mes tickets » d'un technicien ou d'un admin : les tickets qu'il a lui-même déclarés              |
+| `q`             | texte (≤ 100)                                            | `HD-0042`, `hd42` ou `42` → numéro ; sinon recherche dans le titre (saisie échappée, pas de regex) |
+| `sort`          | `recent` · `urgency`                                     | par défaut : `recent` pour un `user`, `urgency` pour le support                                    |
+| `page`, `limit` | `limit` ≤ 50, 20 par défaut                              | pagination                                                                                         |
+
+Réponse `200 { tickets, pagination: { page, limit, total, totalPages }, counts }` · `400 VALIDATION_ERROR` (valeur inconnue ou paramètre répété) · `401`.
+
+- **RG1 côté serveur** : pour un `user`, le filtre `createdBy = moi` est toujours ajouté, quels que soient les paramètres envoyés.
+- **Liste légère** : ni `description` ni `history` ; demandeur et assigné réduits au prénom / nom.
+- **Compteurs** (`counts`), calculés sur le périmètre de la vue sans les filtres : `byStatus` (nombre par onglet) et, pour le support, `unassigned` / `mine` (tickets à traiter sans assigné / assignés à l'agent).
+- **Tri et index** (vérifiés par `explain()`) : `urgency` = `{ priorityRank: -1, createdAt: 1 }` servi par l'index `{ status, priorityRank, createdAt }` (fusion des plages de statut, sans tri en mémoire) ; `recent` = `{ createdAt: -1 }` servi par `{ createdBy, createdAt }`.
+- **Côté client** : filtres conservés dans l'URL (`?tab=&priority=&category=&assignee=&q=&page=`), donc la vue est intacte au retour du détail d'un ticket ; recherche envoyée 300 ms après la dernière frappe. Dans la file, « Prendre en charge » apparaît à la place de « Non assigné » sur un ticket ouvert et libre (`PATCH /status`, RG4 : il est assigné à l'agent).
 
 **Détail de la création (US02)** — `routes/ticketRoutes.js`, `services/ticketService.js`.
 
@@ -516,7 +539,7 @@ Les gardes du client améliorent l'expérience ; **la sécurité reste assurée 
 | Résolu     | **Fermer le ticket**, Rouvrir         | **Confirmer la résolution**, Le problème persiste |
 | Fermé      | —                                     | —                                                 |
 
-« M'assigner » est aussi proposé au support quand le ticket n'est pas fermé (technicien : ticket libre ; admin : ticket assigné à un autre). L'assignation à un collègue par l'admin relève d'US11.
+« M'assigner » est aussi proposé au support quand le ticket n'est pas fermé (technicien : ticket libre ; admin : ticket assigné à un autre). L'admin assigne aussi le ticket à n'importe quel membre actif du support grâce au sélecteur « Assigné à » du panneau (US11, ci-dessous).
 
 **Détail du cycle de vie (US05)** — routes dans `routes/ticketWorkflowRoutes.js`, règles dans `services/ticketWorkflowService.js`.
 
@@ -536,6 +559,14 @@ stateDiagram-v2
 | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `PATCH /tickets/:id/status` `{ status }`                           | RG3 transitions ci-dessus ; RG2 l'auteur ne peut que fermer ou rouvrir un ticket **résolu** ; RG4 passage en cours sans assigné → assigné à l'agent ; RG5 entrée `status_changed` (+ `assigned`) ; dates : `firstResponseAt` (1ʳᵉ prise en charge), `resolvedAt` (effacée à la réouverture), `closedAt`     | `200 { ticket }` · `400` statut / id invalide · `403` action réservée au support · `404` ticket inexistant **ou d'un autre utilisateur** · `409 INVALID_TRANSITION` (`details.allowed`) · `409 CONCURRENT_UPDATE` |
 | `PATCH /tickets/:id/assign` `{ assignedTo: <id> \| "me" \| null }` | Support uniquement ; un technicien ne peut que **se** l'assigner, et seulement si le ticket est libre ; l'admin assigne à tout membre **actif** du support ou désassigne (`null`) ; ticket fermé non réassignable ; idempotent ; entrée `assigned` (`from` / `to`) ; `firstResponseAt` à la 1ʳᵉ assignation | `200 { ticket }` · `400 INVALID_ASSIGNEE` · `403` · `404` · `409 ALREADY_ASSIGNED` · `409 TICKET_CLOSED` · `409 CONCURRENT_UPDATE`                                                                                |
+
+**Changement de priorité (US12)** — `PATCH /tickets/:id/priority` `{ priority }`, même fichier de routes et même service que le cycle de vie.
+
+- Le demandeur choisit la priorité à la création (US02) ; ensuite **seul le support** la modifie : `403` pour le demandeur sur son ticket, `404` sur celui d'un autre (RG1).
+- `priorityRank` est resynchronisé par le modèle (hook `pre('validate')`) : le ticket change de place dans la file du support (tri par urgence, US04) dès l'enregistrement.
+- Entrée d'historique `priority_changed` (`from` / `to` / `by`), affichée dans la frise « Karim a changé la priorité Moyenne → Critique » avec les badges de priorité. Même priorité → aucune écriture.
+- Réponses : `200 { ticket }` · `400` valeur invalide · `401` · `403` · `404` · `409 TICKET_CLOSED` · `409 CONCURRENT_UPDATE` (verrou optimiste).
+- Côté client : la ligne « Priorité » du panneau Gestion devient un sélecteur pour le support tant que le ticket n'est pas fermé (liseré à la couleur de la priorité).
 
 **Choix de conception**
 
@@ -565,20 +596,55 @@ stateDiagram-v2
 - **404 plutôt que 403** pour un ticket d'un autre utilisateur : réutilisation de `findTicketForUser` (RG1), comme pour le détail et le cycle de vie.
 - **Côté client** (`components/tickets/CommentThread.jsx`) : le formulaire est remplacé par un message quand le ticket est fermé, et la case « Note interne » n'est proposée qu'au support. Le serveur reste la référence.
 
-### Utilisateurs (admin)
+### Équipe du support (US11)
 
-| Méthode | Route        | Accès                                                         | Description          |
-| ------- | ------------ | ------------------------------------------------------------- | -------------------- |
-| GET     | `/users`     | admin (tech : `?role=technician` pour la liste d'assignation) | Liste                |
-| PATCH   | `/users/:id` | admin                                                         | `{ role, isActive }` |
+| Méthode | Route    | Accès              | Description                                                                                    |
+| ------- | -------- | ------------------ | ---------------------------------------------------------------------------------------------- |
+| GET     | `/staff` | technicien / admin | Membres **actifs** du support `{ staff: [{ _id, firstName, lastName, role, activeTickets }] }` |
 
-### Notifications
+- **Route propre à US11**, distincte de `/users` (US14, gestion des comptes, admin seul) : le sélecteur d'assignation et le filtre de la file n'ont besoin que de l'équipe, pas des comptes. Un collaborateur reçoit `403`.
+- `activeTickets` : nombre de tickets à traiter (ouverts, en cours, en attente) assignés au membre, calculé par une agrégation — l'admin voit la charge de chacun avant d'assigner (« Karim Benali (3 en charge) »). Ni email ni mot de passe renvoyés.
+- **Assignation par l'admin** : `PATCH /tickets/:id/assign` (US05) — règles inchangées (membre actif du support, ticket non fermé, historisé). Nouveauté US11 : le membre à qui **un autre** assigne le ticket reçoit une notification `ticket_assigned` (« Nathalie vous a assigné HD-0016 « … » ») ; pas de notification quand on se l'assigne soi-même, ni quand l'assigné ne change pas. Elle est affichée par le centre de notifications (US15). Si son enregistrement échoue, l'assignation (déjà enregistrée) reste valide et l'erreur est journalisée.
+- **Côté client** : sélecteur « Assigné à » dans le panneau Gestion (admin, ticket non fermé) ; filtre « Équipe support » dans la file (US04).
 
-| Méthode | Route                     | Accès        | Description                   |
-| ------- | ------------------------- | ------------ | ----------------------------- |
-| GET     | `/notifications`          | connecté     | Les miennes, non lues d'abord |
-| PATCH   | `/notifications/:id/read` | destinataire | Marquer lue                   |
-| PATCH   | `/notifications/read-all` | connecté     | Tout marquer lu               |
+### Utilisateurs (US14, admin)
+
+| Méthode | Route        | Accès | Description                                                                                                                        |
+| ------- | ------------ | ----- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| GET     | `/users`     | admin | `?q=` (prénom, nom, email), `role`, `status=active\|inactive`, `page`, `limit` (≤ 50) → `{ users, pagination }`, sans mot de passe |
+| PATCH   | `/users/:id` | admin | `{ role?, isActive? }` (au moins un des deux, `isActive` booléen strict) → `{ user }`                                              |
+
+Un compte est **désactivé, jamais supprimé** (RG8) : ses tickets et messages gardent leurs références. Garde-fous :
+
+| Cas                                                                                          | Réponse                                                                                                                                                     |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| L'admin se retire ses droits ou se désactive                                                 | 409 `SELF_LOCKOUT`                                                                                                                                          |
+| Dernier administrateur actif retiré                                                          | 409 `LAST_ADMIN` (défense en profondeur)                                                                                                                    |
+| Membre du support qui quitte le support ou est désactivé alors qu'il a des tickets à traiter | 409 `HAS_ACTIVE_TICKETS` + `details.activeTickets` : l'admin les réassigne d'abord (US11), sinon ils resteraient « pris en charge » sans personne pour agir |
+
+Après un changement de rôle ou d'état, les connexions Socket.io du compte sont coupées (`disconnectUser`) : à la reconnexion, le handshake recharge le compte (rooms du nouveau rôle, refus si désactivé). Côté REST, `authenticate` recharge déjà le compte à chaque requête.
+
+### Notifications (US15)
+
+| Méthode | Route                     | Accès        | Description                                                                                                                          |
+| ------- | ------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| GET     | `/notifications`          | connecté     | Les miennes, plus récentes d'abord. `?status=unread` ou `all`, `page`, `limit` (≤ 50) → `{ notifications, pagination, unreadCount }` |
+| PATCH   | `/notifications/:id/read` | destinataire | Marquer lue → `{ notification, unreadCount }` ; 404 si elle appartient à un autre                                                    |
+| PATCH   | `/notifications/read-all` | connecté     | Tout marquer lu → `{ updated, unreadCount: 0 }`                                                                                      |
+
+**Qui est notifié (F10)** — on ne se notifie jamais soi-même :
+
+| Événement métier                | Type              | Destinataires                                    |
+| ------------------------------- | ----------------- | ------------------------------------------------ |
+| Nouveau ticket                  | `ticket_created`  | tout le support actif                            |
+| Assignation par un autre (US11) | `ticket_assigned` | le membre du support assigné                     |
+| Changement de statut            | `status_changed`  | le demandeur et l'assigné                        |
+| Message public                  | `new_comment`     | le demandeur et l'assigné                        |
+| Note interne                    | `new_comment`     | l'assigné uniquement — jamais le demandeur (RG6) |
+
+Chaque notification est **persistée** (consultable après coup, compteur exact) puis **poussée** en temps réel (`notification:new`, room `user:<id>`). Marquer lue diffuse `notification:read` : le badge se synchronise entre les onglets de l'utilisateur. L'action métier étant déjà enregistrée, un échec de notification est journalisé sans faire échouer la requête.
+
+Côté client : cloche dans la barre supérieure (badge des non lues), panneau avec onglets Toutes / Non lues, « Tout marquer comme lu », pagination ; un clic ouvre le ticket et marque la notification lue ; un toast annonce chaque nouvelle notification, sauf celles du ticket déjà ouvert (mis à jour en direct, US07).
 
 ### Statistiques (admin)
 
@@ -619,22 +685,31 @@ Toutes les erreurs passent par un **middleware unique** (`middlewares/errorHandl
 
 ## 5. Temps réel — Socket.io
 
-**Connexion :** `io(URL, { auth: { token } })` → middleware serveur vérifie le JWT, attache `socket.user`, rejoint automatiquement :
+Socket.io partage le serveur HTTP de l'API (même port ; en développement, Vite relaie `/socket.io`). Code : `server/src/socket/` (`index.js` connexion et rooms, `emitters.js` diffusion, `rooms.js` noms des rooms) ; client : `SocketProvider`, hooks `useSocketEvent` / `useTicketRoom`.
 
-- `user:<userId>` (notifications personnelles)
-- `staff` si rôle `technician` ou `admin`
+**Principe : le socket ne fait que pousser.** Toute écriture passe par l'API REST, qui valide (rôles, RG1 à RG8), enregistre, puis diffuse. Le client n'émet que `ticket:join` / `ticket:leave`. Conséquences : une seule source de vérité, aucune règle métier dupliquée côté socket, et un client qui rate un événement (coupure réseau) retrouve l'état exact en rechargeant — ce que font les pages après une reconnexion.
 
-| Sens  | Événement          | Payload                               | Room cible                                                | Déclencheur                             |
-| ----- | ------------------ | ------------------------------------- | --------------------------------------------------------- | --------------------------------------- |
-| C → S | `ticket:join`      | `{ ticketId }`                        | —                                                         | Ouverture d'un ticket (droits vérifiés) |
-| C → S | `ticket:leave`     | `{ ticketId }`                        | —                                                         | Fermeture de la page                    |
-| S → C | `ticket:created`   | ticket                                | `staff`                                                   | POST /tickets                           |
-| S → C | `ticket:updated`   | `{ ticketId, changes, historyEntry }` | `ticket:<id>` + `staff`                                   | statut / priorité / assignation         |
-| S → C | `comment:created`  | comment                               | `ticket:<id>` (internes : sockets staff uniquement — RG6) | POST comment                            |
-| S → C | `notification:new` | notification                          | `user:<id>`                                               | toute notification persistée            |
-| C ↔ S | `typing`           | `{ ticketId, isTyping }`              | `ticket:<id>` (sauf émetteur)                             | COULD US16                              |
+**Connexion :** `io({ auth: { token } })`. Un middleware `io.use` applique les mêmes règles que `authenticate` : JWT valide, compte existant et actif (RG8), sinon la connexion est refusée (`connect_error`). La connexion est coupée à l'expiration du JWT. Rooms rejointes automatiquement :
 
-Pour les notes internes : room dédiée `ticket:<id>:staff` rejointe uniquement par les sockets staff.
+- `user:<userId>` — événements personnels (« Mes tickets », notifications)
+- `staff` — si rôle `technician` ou `admin`
+
+**Rooms d'un ticket :** `ticket:join` (avec accusé de réception `{ ok }`) recharge le compte puis applique RG1 via `findTicketForUser` : un collaborateur ne peut écouter que ses tickets (`NOT_FOUND` sinon). Le support rejoint en plus `ticket:<id>:staff`, seule room qui reçoit les notes internes (RG6).
+
+| Sens  | Événement           | Payload                           | Room cible                                            | Déclencheur                                                         |
+| ----- | ------------------- | --------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
+| C → S | `ticket:join`       | `ticketId`, ack `{ ok }`          | —                                                     | Ouverture du détail (droits vérifiés)                               |
+| C → S | `ticket:leave`      | `ticketId`                        | —                                                     | Sortie du détail                                                    |
+| S → C | `ticket:created`    | `{ ticket }` (résumé)             | `staff`                                               | POST /tickets — toast « Nouveau ticket » (US08)                     |
+| S → C | `ticket:changed`    | `{ ticketId }`                    | `staff` + `user:<demandeur>`                          | création, statut, priorité, assignation                             |
+| S → C | `ticket:updated`    | `{ ticket, people }`              | `ticket:<id>`                                         | statut, priorité, assignation (US07)                                |
+| S → C | `comment:created`   | `{ comment }`                     | `ticket:<id>`, ou `ticket:<id>:staff` si note interne | POST comment (US07)                                                 |
+| S → C | `notification:new`  | `{ notification }`                | `user:<id>`                                           | notification enregistrée (US15)                                     |
+| S → C | `notification:read` | `{ notificationId, unreadCount }` | `user:<id>`                                           | notification(s) marquée(s) lue(s) — badge synchronisé entre onglets |
+
+`ticket:changed` ne transporte qu'un identifiant : les listes sont paginées, filtrées et triées côté serveur, le client les recharge donc (regroupement sur 400 ms, sans état « chargement »). Le détail, lui, reçoit le ticket complet avec le même format que `GET /api/tickets/:id`.
+
+**Tests :** `npm run test:realtime` (script `server/scripts/realtime-check.mjs`) — 25 contrôles sur une base de démonstration : handshake refusé sans token, rooms et RG1, RG6, chaque événement (dont les notifications) reçu par les bonnes personnes et seulement elles, coupure de la connexion d’un compte désactivé (US14).
 
 ## 6. Exploitation statistique (Aggregation Pipeline)
 

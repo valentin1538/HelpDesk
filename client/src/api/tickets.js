@@ -25,3 +25,19 @@ export async function assignTicket(id, assignedTo) {
   const { data } = await http.patch(`/tickets/${id}/assign`, { assignedTo });
   return data.ticket;
 }
+
+// US03 / US04 — GET /api/tickets?status=&priority=&category=&assignedTo=&createdBy=&q=&sort=&page=
+//   → { tickets, pagination, counts }   (paramètres vides non envoyés)
+export async function listTickets(filters = {}) {
+  const params = Object.fromEntries(
+    Object.entries(filters).filter(([, value]) => value !== undefined && value !== ''),
+  );
+  const { data } = await http.get('/tickets', { params });
+  return data;
+}
+
+// US12 — PATCH /api/tickets/:id/priority → { ticket }   (support uniquement)
+export async function changePriority(id, priority) {
+  const { data } = await http.patch(`/tickets/${id}/priority`, { priority });
+  return data.ticket;
+}
