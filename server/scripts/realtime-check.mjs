@@ -156,6 +156,35 @@ check(
 check(gK['comment:created'].length === 2, 'support reçoit message public + note interne');
 check(gP['comment:created'].length === 0, 'autre collaborateur ne reçoit rien');
 
+// US16 — « en train d'écrire… »
+const typing = ['ticket:typing'];
+const [tyS, tyK, tyP] = [sSophie, sKarim, sPierre].map((s) => recorder(s, typing));
+sKarim.emit('ticket:typing', { ticketId: ticket._id, typing: true });
+await wait(300);
+check(
+  tyS['ticket:typing'][0]?.user.firstName === 'Karim' &&
+    tyS['ticket:typing'][0].typing === true &&
+    tyK['ticket:typing'].length === 0,
+  'US16 : « en train d’écrire » relayé au demandeur, pas à l’émetteur',
+);
+check(tyP['ticket:typing'].length === 0, 'US16 : rien pour un collaborateur hors du ticket');
+sKarim.emit('ticket:typing', { ticketId: ticket._id, typing: true });
+await wait(300);
+check(tyS['ticket:typing'].length === 1, 'US16 : un signal par seconde au plus');
+await wait(800);
+sKarim.emit('ticket:typing', { ticketId: ticket._id, typing: true, internal: true });
+await wait(300);
+check(
+  tyS['ticket:typing'].length === 1,
+  'US16 : note interne en cours d’écriture jamais signalée au demandeur (RG6)',
+);
+sPierre.emit('ticket:typing', { ticketId: ticket._id, typing: true });
+await wait(300);
+check(tyS['ticket:typing'].length === 1, 'US16 : ticket non rejoint → signal ignoré');
+sSophie.emit('ticket:typing', { ticketId: ticket._id, typing: false });
+await wait(300);
+check(tyK['ticket:typing'].at(-1)?.typing === false, 'US16 : fin de frappe relayée');
+
 const sophieNotifs = gS['notification:new'].map((p) => p.notification);
 check(
   sophieNotifs.filter((n) => n.type === 'new_comment').length === 1 &&
@@ -214,6 +243,13 @@ check(
   (await join(sPierre, ticket._id)).ok === true,
   'rattaché : rejoint la room du ticket (lecture seule)',
 );
+const typingBefore = tyS['ticket:typing'].length;
+sPierre.emit('ticket:typing', { ticketId: ticket._id, typing: true });
+await wait(300);
+check(
+  tyS['ticket:typing'].length === typingBefore,
+  'US16 : rattaché en lecture seule → signal ignoré (RG10)',
+);
 await api('POST', `/tickets/${ticket._id}/incident`, tKarim, { message: 'Imprimante en panne' });
 await wait(300);
 const declared = iJ['incident:declared'][0]?.incident;
@@ -227,7 +263,10 @@ check(
 );
 const pierreNotifs = gP['notification:new'].length;
 await api('PATCH', `/tickets/${ticket._id}/status`, tKarim, { status: 'in_progress' });
-await api('PATCH', `/tickets/${ticket._id}/status`, tKarim, { status: 'resolved' });
+await api('PATCH', `/tickets/${ticket._id}/status`, tKarim, {
+  status: 'resolved',
+  resolution: 'Accès rétabli : routeur redémarré par l’opérateur.',
+});
 await wait(300);
 check(
   [iA, iK, iS, iP, iJ].every((g) => g['incident:ended'].length === 1),

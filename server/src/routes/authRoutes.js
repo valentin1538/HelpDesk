@@ -21,10 +21,21 @@ const authLimiter = rateLimit({
   },
 });
 
-const registerRules = [
-  body('firstName').trim().notEmpty().withMessage('Le prénom est requis').isLength({ max: 50 }),
-  body('lastName').trim().notEmpty().withMessage('Le nom est requis').isLength({ max: 50 }),
-  body('email').trim().isEmail().withMessage('Email invalide'),
+/** Mot de passe oublié : compteur à part (n'épuise pas les tentatives de connexion), 10 / 15 min. */
+const resetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  handler: (req, res, next) => {
+    next(
+      new AppError(429, 'TOO_MANY_REQUESTS', 'Trop de demandes, réessayez dans quelques minutes'),
+    );
+  },
+});
+
+/** Règles d'un nouveau mot de passe (inscription, réinitialisation). */
+const passwordRule = () =>
   body('password')
     .isString()
     .withMessage('Le mot de passe est requis')
@@ -33,7 +44,13 @@ const registerRules = [
     .matches(/[A-Za-z]/)
     .withMessage('Le mot de passe doit contenir au moins une lettre')
     .matches(/\d/)
-    .withMessage('Le mot de passe doit contenir au moins un chiffre'),
+    .withMessage('Le mot de passe doit contenir au moins un chiffre');
+
+const registerRules = [
+  body('firstName').trim().notEmpty().withMessage('Le prénom est requis').isLength({ max: 50 }),
+  body('lastName').trim().notEmpty().withMessage('Le nom est requis').isLength({ max: 50 }),
+  body('email').trim().isEmail().withMessage('Email invalide'),
+  passwordRule(),
   body('department').optional().trim().isLength({ max: 80 }),
 ];
 
@@ -49,5 +66,23 @@ const loginRules = [
 router.post('/register', authLimiter, registerRules, validate, authController.register);
 router.post('/login', authLimiter, loginRules, validate, authController.login);
 router.get('/me', authenticate, authController.me);
+// Mot de passe oublié : lien par mail (valable 30 min, usage unique)
+router.post(
+  '/forgot-password',
+  resetLimiter,
+  body('email').trim().isEmail().withMessage('Email invalide'),
+  validate,
+  authController.forgotPassword,
+);
+router.post(
+  '/reset-password',
+  resetLimiter,
+  body('token')
+    .custom((v) => typeof v === 'string' && /^[\w-]{20,100}$/.test(v))
+    .withMessage('Lien invalide'),
+  passwordRule(),
+  validate,
+  authController.resetPassword,
+);
 
 export default router;

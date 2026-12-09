@@ -9,7 +9,8 @@ export async function listUsers({ q, role, status, page = 1 } = {}) {
   return data;
 }
 
-// PATCH /api/users/:id  { role?, isActive? } → { user }
+// PATCH /api/users/:id  { role?, isActive?, currentPassword? } → { user }
+//   currentPassword : mot de passe de l'admin connecté, requis pour nommer un administrateur
 export async function updateUser(id, changes) {
   const { data } = await http.patch(`/users/${id}`, changes);
   return data.user;

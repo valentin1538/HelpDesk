@@ -4,6 +4,8 @@
 
 _Le support IT, tout en clarté._
 
+[![CI](https://github.com/valentin1538/HelpDesk/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/valentin1538/HelpDesk/actions/workflows/ci.yml)
+
 Application web de ticketing : déclaration et suivi d'incidents, échanges utilisateur ↔ support en temps réel, tableau de bord statistique.
 
 **Stack :** MongoDB · Mongoose · Express · React (Vite) · Node.js · Socket.io · Docker
@@ -40,11 +42,14 @@ Dans un second terminal, remplir la base avec les données de démo (voir [Compt
 docker compose exec server npm run seed
 ```
 
-| Service  | URL                                           | Rôle                                                  |
-| -------- | --------------------------------------------- | ----------------------------------------------------- |
-| `client` | http://localhost:5173                         | React (Vite), proxy `/api` et `/socket.io` vers l'API |
-| `server` | http://localhost:5000/api/health              | API Express + Socket.io                               |
-| `mongo`  | `mongodb://localhost:27017` (MongoDB Compass) | Base MongoDB 8                                        |
+| Service   | URL                                           | Rôle                                                                                   |
+| --------- | --------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `client`  | http://localhost:5173                         | React (Vite), proxy `/api` et `/socket.io` vers l'API                                  |
+| `server`  | http://localhost:5000/api/health              | API Express + Socket.io                                                                |
+| `mongo`   | `mongodb://localhost:27017` (MongoDB Compass) | Base MongoDB 8                                                                         |
+| `mailpit` | http://localhost:8025                         | Boîte de réception de test : mails « mot de passe oublié » (rien ne part sur Internet) |
+
+> Après un `git pull` qui modifie `package-lock.json` (nouvelle dépendance), relancer avec **`docker compose up --build -V`** : `-V` recrée les volumes `node_modules` des conteneurs, sinon l'API plante au démarrage (`ERR_MODULE_NOT_FOUND`). Les données MongoDB ne sont pas touchées.
 
 Le code est **monté dans les conteneurs** : toute modification sur l'hôte redémarre l'API (nodemon) ou met à jour la page (Vite) automatiquement.
 
@@ -102,7 +107,7 @@ Créés par le seed (`server/seed/`), mot de passe commun : **`Demo1234`**.
 | `julie@helpdesk.test`    | user       | Julie Bernard — Ressources humaines                        |
 | `marc@helpdesk.test`     | technician | Marc Petit — **compte désactivé** (connexion refusée, RG8) |
 
-Le seed crée aussi **19 tickets** répartis sur les 30 derniers jours (3 ouverts, 5 en cours, 2 en attente, 3 résolus, 6 fermés), avec un historique qui rejoue les vraies règles (transitions RG3, prise en charge automatique RG4), des dates de prise en charge / résolution réalistes, **22 commentaires** (dont 4 notes internes) et **34 notifications**. Un **incident de masse** est en cours (US22) : la coupure Internet de la comptabilité, signalée par Sophie, à laquelle Julie et Pierre se sont rattachés, annoncée par Karim — le bandeau s'affiche chez tous.
+Le seed crée aussi **19 tickets** répartis sur les 30 derniers jours (3 ouverts, 5 en cours, 2 en attente, 3 résolus, 6 fermés), avec un historique qui rejoue les vraies règles (transitions RG3, prise en charge automatique RG4), des dates de prise en charge / résolution réalistes, **22 commentaires** (dont 4 notes internes), des **notes de satisfaction** sur les tickets fermés par leur demandeur (US19) et **34 notifications**. Un **incident de masse** est en cours (US22) : la coupure Internet de la comptabilité, signalée par Sophie, à laquelle Julie et Pierre se sont rattachés, annoncée par Karim — le bandeau s'affiche chez tous.
 
 | Commande                                                       | Effet                                                                                                                                 |
 | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |

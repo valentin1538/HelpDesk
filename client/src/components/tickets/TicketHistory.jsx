@@ -45,6 +45,12 @@ function describe(entry, people) {
       return <>{by} a annoncé un incident en cours à tous les utilisateurs</>;
     case 'incident_ended':
       return <>{by} a mis fin à l’annonce de l’incident</>;
+    case 'satisfaction_rated': // US19
+      return (
+        <>
+          {by} a noté la résolution <strong>{entry.to}/5</strong>
+        </>
+      );
     default:
       return <>{by}</>;
   }
@@ -59,6 +65,7 @@ export default function TicketHistory({ history, people }) {
           <Avatar firstName={entry.by?.firstName} lastName={entry.by?.lastName} size={28} />
           <div className="history-content">
             <p className="history-text">{describe(entry, people)}</p>
+            {entry.note && <blockquote className="history-note">{entry.note}</blockquote>}
             <time className="history-time" dateTime={entry.at} title={formatDateTime(entry.at)}>
               {formatRelative(entry.at)}
             </time>

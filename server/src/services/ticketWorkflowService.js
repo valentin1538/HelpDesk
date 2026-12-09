@@ -4,6 +4,7 @@ import { emitIncidentDeclared, emitIncidentEnded, emitTicketUpdated } from '../s
 import {
   notifyAssigned,
   notifyIncidentDeclared,
+  notifySatisfaction,
   notifyStatusChanged,
 } from './notificationService.js';
 import { findTicketForUser, isStaff, populateTicket, withPeople } from './ticketAccess.js';
@@ -31,9 +32,13 @@ const USER_TRANSITIONS = Object.freeze({
  *  RG3 : transitions autorisées (STATUS_TRANSITIONS)
  *  RG4 : passage « en cours » sans assigné → assigné au technicien qui agit
  *  RG5 : chaque changement est historisé
+ *  RG11 : passer un ticket à « résolu » exige une note de résolution (ce qui a été fait) : elle
+ *         informe le demandeur et reste dans l'historique, même si le ticket est rouvert
  * Statut, historique et dates sont modifiés puis enregistrés en UNE écriture (ticket.save()).
  */
-export async function changeStatus(ticketId, newStatus, actor) {
+export const MIN_RESOLUTION_LENGTH = 10;
+
+export async function changeStatus(ticketId, newStatus, actor, { resolution } = {}) {
   const ticket = await findTicketForUser(ticketId, actor);
   const from = ticket.status;
 
@@ -53,9 +58,25 @@ export async function changeStatus(ticketId, newStatus, actor) {
     );
   }
 
+  const note = typeof resolution === 'string' ? resolution.trim() : '';
+  if (newStatus === 'resolved' && note.length < MIN_RESOLUTION_LENGTH) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Une note de résolution est requise', {
+      resolution: `Expliquez ce qui a été fait (${MIN_RESOLUTION_LENGTH} caractères au moins)`,
+    });
+  }
+
   const now = new Date();
   ticket.status = newStatus;
-  ticket.history.push({ action: 'status_changed', from, to: newStatus, by: actor._id, at: now });
+  ticket.history.push({
+    action: 'status_changed',
+    from,
+    to: newStatus,
+    by: actor._id,
+    at: now,
+    ...(newStatus === 'resolved' && { note }),
+  });
+  if (newStatus === 'resolved') ticket.resolution = { note, by: actor._id, at: now };
+  if (from === 'resolved' && newStatus === 'in_progress') ticket.resolution = null; // rouvert : la note reste dans l'historique
 
   // RG4 — prise en charge automatique
   if (newStatus === 'in_progress' && !ticket.assignedTo && isStaff(actor)) {
@@ -86,8 +107,10 @@ export async function changeStatus(ticketId, newStatus, actor) {
 }
 
 /**
- * US05 — Assignation.
- *  - un technicien ne peut s'assigner qu'à lui-même (« prendre en charge »)
+ * US05 — Assignation (revue Sprint 5).
+ *  - un technicien peut prendre un ticket libre, ou attribuer un ticket LIBRE ou LE SIEN à n'importe
+ *    quel membre actif du support (répartition de la charge, passage de relais) ou le libérer (null) ;
+ *    il ne retire pas un ticket à un collègue : c'est au collègue de le passer, ou à l'admin d'arbitrer
  *  - un administrateur peut assigner à n'importe quel membre actif du support, ou désassigner (null)
  *  - un ticket fermé ne peut plus être réassigné
  *  - US11 : le membre du support à qui un autre assigne le ticket reçoit une notification « ticket_assigned »
@@ -103,18 +126,13 @@ export async function assignTicket(ticketId, assigneeId, actor) {
 
   const targetId = assigneeId === 'me' ? String(actor._id) : assigneeId;
 
-  if (actor.role === 'technician') {
-    if (targetId !== String(actor._id)) {
-      throw AppError.forbidden("Un technicien ne peut s'assigner que lui-même");
-    }
-    // « Prendre en charge » uniquement un ticket libre : réassigner un ticket est le rôle de l'admin
-    if (ticket.assignedTo && !ticket.assignedTo.equals(actor._id)) {
-      throw new AppError(
-        409,
-        'ALREADY_ASSIGNED',
-        'Ce ticket est déjà pris en charge par un autre technicien',
-      );
-    }
+  // Un technicien n'agit que sur un ticket libre ou le sien : jamais sur celui d'un collègue
+  if (actor.role === 'technician' && ticket.assignedTo && !ticket.assignedTo.equals(actor._id)) {
+    throw new AppError(
+      409,
+      'ALREADY_ASSIGNED',
+      'Ce ticket est pris en charge par un collègue : demandez-lui de vous le passer',
+    );
   }
 
   if (targetId !== null) {
@@ -167,6 +185,35 @@ export async function changePriority(ticketId, priority, actor) {
     at: new Date(),
   });
   return saveAndBroadcast(ticket);
+}
+
+/**
+ * US19 — Note de satisfaction (1 à 5, commentaire facultatif) donnée par le demandeur, une seule
+ * fois, sur son ticket fermé. Historisée ; le technicien assigné est notifié.
+ */
+export async function rateTicket(ticketId, { rating, comment }, actor) {
+  const ticket = await findTicketForUser(ticketId, actor);
+  if (!ticket.createdBy.equals(actor._id)) {
+    throw AppError.forbidden('Seul le demandeur peut noter la résolution de son ticket');
+  }
+  if (ticket.status !== 'closed') {
+    throw new AppError(409, 'TICKET_NOT_CLOSED', 'Le ticket doit être fermé pour être noté');
+  }
+  if (ticket.satisfaction) {
+    throw new AppError(409, 'ALREADY_RATED', 'Vous avez déjà noté ce ticket');
+  }
+  const now = new Date();
+  const text = typeof comment === 'string' ? comment.trim() : '';
+  ticket.satisfaction = { rating, ...(text && { comment: text }), at: now };
+  ticket.history.push({
+    action: 'satisfaction_rated',
+    to: String(rating),
+    by: actor._id,
+    at: now,
+  });
+  await saveAndBroadcast(ticket);
+  await notifySatisfaction(ticket, actor);
+  return ticket;
 }
 
 /** US22 — un incident est annoncé et pas encore terminé. */

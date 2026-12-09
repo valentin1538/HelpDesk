@@ -134,7 +134,7 @@ Estimation en points (1 = très simple, 8 = complexe).
 
 | ID   | User story                                                                                                                                                                                                                        | Pts | Sprint |
 | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --- | ------ |
-| US22 | En tant que collaborateur, je veux savoir qu'un incident identique est déjà signalé et m'y rattacher en un clic ; en tant que support, je veux voir ces signalements regroupés en un incident de masse et prévenir tout le monde. | 8   | S5     |
+| US22 | En tant que collaborateur, je veux savoir qu'un incident identique est déjà signalé et m'y rattacher en un clic ; en tant que support, je veux voir ces signalements regroupés en un incident de masse et prévenir tout le monde. | 8   | S4     |
 
 **Justification métier (US22)** : lors d'une panne générale (messagerie, Wi-Fi, VPN), des dizaines de tickets identiques arrivent en quelques minutes : ils noient la file (P3) et dispersent l'information (P1). Proposer les incidents similaires pendant la saisie évite les doublons ; regrouper les signalements donne au support une vue de l'impact réel ; un bandeau temps réel prévient tous les collaborateurs qu'un incident est connu et en cours, ce qui réduit encore le nombre de tickets. La fonctionnalité s'appuie sur les deux briques techniques imposées : Socket.io (bandeau, regroupement en direct) et l'Aggregation Pipeline (détection, tickets évités).
 
@@ -161,6 +161,9 @@ Le backlog contient aussi **15 tâches techniques** (`TECH-01` → `TECH-15`, la
 - **RG8** — Un compte désactivé ne peut plus se connecter.
 - **RG9** (US22) — Pendant la saisie d'un ticket, un collaborateur peut voir les incidents **similaires** d'autres personnes : exception encadrée à RG1, limitée au **titre**, à la **catégorie** et au **nombre de signalements** (ni description, ni demandeur), aux tickets à traiter des 7 derniers jours, hors demandes d'accès (personnelles), sauf incident annoncé par le support.
 - **RG10** (US22) — Une personne rattachée à un incident (« Je suis aussi impacté ») le **suit en lecture seule** (détail, fil public, notifications) mais n'agit pas dessus : ni message, ni fermeture, ni réouverture.
+- **RG11** (revue Sprint 5) — Passer un ticket à « Résolu » exige une **note de résolution** (10 caractères au moins) : elle explique au demandeur ce qui a été fait (affichée sur le ticket et dans sa notification) et reste dans l'historique, même si le ticket est rouvert.
+- **RG12** (revue Sprint 5) — Un technicien peut **prendre** un ticket libre, et **attribuer** un ticket libre ou le sien à n'importe quel membre actif du support (répartition de la charge, passage de relais) ou le libérer. Il ne retire pas un ticket à un collègue : le collègue le lui passe, ou l'administrateur arbitre.
+- **RG13** (revue Sprint 5) — Nommer un **administrateur** demande à l'admin de confirmer avec **son mot de passe** (une session laissée ouverte ne suffit pas à donner tous les droits).
 
 ---
 

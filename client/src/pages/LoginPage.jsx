@@ -66,6 +66,11 @@ export default function LoginPage() {
           error={error?.details?.password}
           required
         />
+        <p className="auth-forgot">
+          <Link to="/forgot-password" state={{ email: form.email }}>
+            Mot de passe oublié ?
+          </Link>
+        </p>
 
         <Button type="submit" size="lg" block loading={submitting}>
           {submitting ? 'Connexion…' : 'Se connecter'}

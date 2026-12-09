@@ -23,6 +23,19 @@ import {
 import { DEMO_PASSWORD, TICKETS, USERS } from './data.js';
 import { generateHistory } from './history.js';
 
+// RG11 — notes de résolution par défaut des tickets générés (par catégorie)
+const RESOLUTION_NOTES = {
+  hardware: 'Matériel diagnostiqué et remplacé ; fonctionnement vérifié avec l’utilisateur.',
+  software: 'Application réinstallée et mise à jour ; le problème ne se reproduit plus.',
+  network: 'Configuration réseau corrigée (port et DHCP) ; connexion testée sur le poste.',
+  access: 'Droits d’accès mis à jour dans l’annuaire ; connexion vérifiée par l’utilisateur.',
+  other: 'Demande traitée et vérifiée avec l’utilisateur.',
+};
+
+// US19 — notes des tickets fermés générés : surtout satisfaits, quelques déçus
+const RATINGS = [5, 4, 5, 5, 3, 4, 5, 2, 4, 5];
+let ratedCount = 0;
+
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
 const reset = process.argv.includes('--reset');
@@ -108,7 +121,19 @@ async function main() {
         throw new Error(`Seed incohérent (« ${scenario.title} ») : ${from} → ${step.status}`);
       }
       ticket.status = step.status;
-      ticket.history.push({ action: 'status_changed', from, to: step.status, by: actor._id, at });
+      // RG11 — une résolution porte toujours sa note (celle du scénario, sinon une note type)
+      const note =
+        step.status === 'resolved' ? (step.note ?? RESOLUTION_NOTES[scenario.category]) : undefined;
+      ticket.history.push({
+        action: 'status_changed',
+        from,
+        to: step.status,
+        by: actor._id,
+        at,
+        ...(note && { note }),
+      });
+      if (note) ticket.resolution = { note, by: actor._id, at };
+      if (from === 'resolved' && step.status === 'in_progress') ticket.resolution = null;
       if (step.status === 'in_progress' && !ticket.assignedTo && STAFF_ROLES.includes(actor.role)) {
         ticket.assignedTo = actor._id;
         ticket.history.push({
@@ -123,6 +148,18 @@ async function main() {
       if (step.status === 'resolved') ticket.resolvedAt = at;
       if (from === 'resolved' && step.status === 'in_progress') ticket.resolvedAt = null;
       if (step.status === 'closed') ticket.closedAt = at;
+      // US19 — le demandeur note la plupart des tickets qu'il ferme lui-même (8 sur 10)
+      if (step.status === 'closed' && step.by === scenario.by && ratedCount++ % 5 !== 4) {
+        const rating = step.rating ?? RATINGS[ratedCount % RATINGS.length];
+        const ratedAt = new Date(Math.min(at.getTime() + 10 * 60 * 1000, now - 60 * 1000));
+        ticket.satisfaction = { rating, at: ratedAt };
+        ticket.history.push({
+          action: 'satisfaction_rated',
+          to: String(rating),
+          by: actor._id,
+          at: ratedAt,
+        });
+      }
       if (step.by !== scenario.by && ['resolved', 'waiting_user'].includes(step.status)) {
         notifications.push({
           recipient: author._id,

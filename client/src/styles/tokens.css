@@ -19,6 +19,8 @@
   --color-text-tertiary: #8e8e93;
   --color-border: rgba(0, 0, 0, 0.08);
   --color-border-strong: rgba(0, 0, 0, 0.14);
+  --scrollbar-thumb: rgba(0, 0, 0, 0.18);
+  --scrollbar-thumb-hover: rgba(0, 0, 0, 0.32);
   --color-overlay: rgba(15, 15, 20, 0.32);
 
   /* --- Accent « Opale » (indigo doux) --- */
@@ -145,6 +147,8 @@
     --color-text-tertiary: #7c7c80;
     --color-border: rgba(255, 255, 255, 0.09);
     --color-border-strong: rgba(255, 255, 255, 0.16);
+    --scrollbar-thumb: rgba(255, 255, 255, 0.16);
+    --scrollbar-thumb-hover: rgba(255, 255, 255, 0.3);
     --color-overlay: rgba(0, 0, 0, 0.55);
 
     --color-accent: #7d7aff;

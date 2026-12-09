@@ -2,6 +2,7 @@ import { Search, X } from 'lucide-react';
 import { CATEGORY_LABELS, PRIORITY_LABELS } from '../../constants/labels.js';
 import { fullName } from '../../utils/format.js';
 import Button from '../ui/Button.jsx';
+import SaveViewButton from './SaveViewButton.jsx';
 
 const ASSIGNEE_OPTIONS = [
   { value: '', label: 'Tous les assignés' },
@@ -26,7 +27,8 @@ export default function TicketFilters({ list, showAssignee = false, staff = [] }
         <input
           className="input"
           type="search"
-          placeholder="Référence (HD-0042) ou titre…"
+          placeholder="Référence (HD-0042) ou mots-clés…"
+          title="Recherche dans la référence, le titre et la description (tous les mots)"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
@@ -93,6 +95,7 @@ export default function TicketFilters({ list, showAssignee = false, staff = [] }
           Effacer les filtres
         </Button>
       )}
+      <SaveViewButton />
     </div>
   );
 }

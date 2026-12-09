@@ -10,6 +10,7 @@ import { ROLE_LABELS } from '../../constants/labels.js';
 import { isStaff } from '../../constants/workflow.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useSocketEvent } from '../../hooks/useSocket.js';
+import { typingLabel, useTyping } from '../../hooks/useTyping.js';
 import { formatDateTime, formatRelative, fullName } from '../../utils/format.js';
 
 const MAX_LENGTH = 5000;
@@ -55,6 +56,9 @@ export default function CommentThread({ ticket, readOnly = false }) {
   const { user } = useAuth();
   const staff = isStaff(user);
   const closed = ticket.status === 'closed';
+  // Textes selon le point de vue : le support répond au demandeur ; un technicien qui a lui-même
+  // déclaré le ticket est un demandeur comme un autre.
+  const supportView = staff && ticket.createdBy?._id !== user._id;
 
   const [comments, setComments] = useState([]);
   const [pagination, setPagination] = useState(null);
@@ -64,6 +68,8 @@ export default function CommentThread({ ticket, readOnly = false }) {
   const [internal, setInternal] = useState(false);
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  // US16 — « en train d'écrire… »
+  const { typers, notifyTyping, stopTyping } = useTyping(ticket._id);
 
   // Ajoute un message s'il n'est pas déjà affiché : le sien arrive deux fois (réponse du POST + diffusion)
   const append = (comment) =>
@@ -127,6 +133,7 @@ export default function CommentThread({ ticket, readOnly = false }) {
     try {
       const comment = await addComment(ticket._id, { content, isInternal: internal });
       append(comment);
+      stopTyping();
       setContent('');
       setInternal(false);
     } catch (err) {
@@ -157,7 +164,11 @@ export default function CommentThread({ ticket, readOnly = false }) {
         <EmptyState
           icon={MessagesSquare}
           title="Aucun message pour l’instant"
-          description="Posez une question ou donnez une précision : le support et vous êtes les seuls à voir ce fil."
+          description={
+            supportView
+              ? 'Écrivez au demandeur pour l’informer ou lui demander une précision, ou ajoutez une note interne pour l’équipe.'
+              : 'Posez une question ou donnez une précision : le support et vous êtes les seuls à voir ce fil.'
+          }
         />
       ) : (
         <>
@@ -176,10 +187,24 @@ export default function CommentThread({ ticket, readOnly = false }) {
         </>
       )}
 
+      <p className="comment-typing" aria-live="polite">
+        {typers.length > 0 && (
+          <>
+            <span className="typing-dots" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+            {typingLabel(typers)}
+          </>
+        )}
+      </p>
+
       {closed ? (
         <p className="comment-closed">
-          Ce ticket est fermé : la discussion est close. Déclarez un nouvel incident si le problème
-          revient.
+          {supportView
+            ? 'Ce ticket est fermé : la discussion est close.'
+            : 'Ce ticket est fermé : la discussion est close. Déclarez un nouvel incident si le problème revient.'}
         </p>
       ) : readOnly ? (
         <p className="comment-closed">
@@ -190,13 +215,21 @@ export default function CommentThread({ ticket, readOnly = false }) {
         <form className="comment-form" onSubmit={handleSubmit} noValidate>
           <FormField
             as="textarea"
-            label="Votre message"
+            label={supportView && internal ? 'Note interne' : 'Votre message'}
             name="content"
             rows={3}
-            placeholder="Précisez votre demande, répondez au support…"
+            placeholder={
+              supportView
+                ? internal
+                  ? 'Diagnostic, piste, information pour l’équipe…'
+                  : 'Répondez au demandeur, demandez une précision…'
+                : 'Précisez votre demande, répondez au support…'
+            }
             value={content}
             onChange={(event) => {
               setContent(event.target.value);
+              if (event.target.value.trim()) notifyTyping(staff && internal);
+              else stopTyping();
               if (error?.details?.content) setError(null);
             }}
             error={error?.details?.content}
