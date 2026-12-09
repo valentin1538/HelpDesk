@@ -21,8 +21,11 @@ async function userFromToken(token) {
   } catch (err) {
     return { error: err.name === 'TokenExpiredError' ? 'Session expirée' : 'Token invalide' };
   }
-  const user = await User.findById(payload.sub);
+  const user = await User.findById(payload.sub).select('+passwordChangedAt');
   if (!user || !user.isActive) return { error: 'Compte introuvable ou désactivé' };
+  if (user.passwordChangedAt && payload.iat < Math.floor(user.passwordChangedAt / 1000)) {
+    return { error: 'Session expirée' }; // mot de passe réinitialisé depuis
+  }
   return { user, expiresAt: payload.exp * 1000 };
 }
 

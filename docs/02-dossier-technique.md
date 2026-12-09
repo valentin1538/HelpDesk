@@ -463,11 +463,18 @@ Format d'erreur : `{ "error": { "code": "FORBIDDEN", "message": "..." } }`.
 
 ### Auth
 
-| Méthode | Route            | Accès    | Description                                          |
-| ------- | ---------------- | -------- | ---------------------------------------------------- |
-| POST    | `/auth/register` | public   | Création de compte (rôle `user`) → `{ token, user }` |
-| POST    | `/auth/login`    | public   | → `{ token, user }`                                  |
-| GET     | `/auth/me`       | connecté | Profil courant                                       |
+| Méthode             | Route                        | Accès    | Description                                                                                |
+| ------------------- | ---------------------------- | -------- | ------------------------------------------------------------------------------------------ |
+| POST                | `/auth/register`             | public   | Création de compte (rôle `user`) → `{ token, user }`                                       |
+| POST                | `/auth/login`                | public   | → `{ token, user }`                                                                        |
+| GET                 | `/auth/me`                   | connecté | Profil courant                                                                             |
+| POST                | `/auth/forgot-password`      | public   | `{ email }` → lien de réinitialisation par mail (même réponse que le compte existe ou non) |
+| POST                | `/auth/reset-password`       | public   | `{ token, password }` → `{ token, user }` (session ouverte)                                |
+| GET / POST / DELETE | `/me/views`, `/me/views/:id` | connecté | Filtres enregistrés de l'utilisateur (raccourcis de la barre latérale)                     |
+
+**Mot de passe oublié (revue Sprint 5).** Jeton aléatoire de 32 octets envoyé par mail ; seule son **empreinte SHA-256** est stockée (`passwordReset`, 30 min, usage unique). `forgot-password` répond toujours `200` avec le même message (aucun email révélé) et n'attend pas l'envoi du mail. Après réinitialisation, `passwordChangedAt` est mis à jour : tout JWT émis **avant** est refusé (`401 TOKEN_EXPIRED`), sur l'API comme au handshake Socket.io. Limiteur dédié (10 demandes / 15 min / IP) pour ne pas épuiser celui de la connexion. En développement, Docker Compose démarre **Mailpit** (faux serveur SMTP, boîte de réception sur http://localhost:8025) ; sans `SMTP_URL`, le mail est écrit dans la console du serveur. Erreurs : `400 VALIDATION_ERROR` · `400 INVALID_RESET_TOKEN` · `429 TOO_MANY_REQUESTS`.
+
+**Filtres enregistrés (revue Sprint 5).** Tableau `savedViews[{ name, path }]` imbriqué dans l'utilisateur (`select: false`, jamais renvoyé avec le profil) : relation bornée (12 au plus), propre à chacun, toujours lue d'un bloc. Seule l'**adresse interne** de la liste est stockée (`/queue?…` pour le support, `/tickets?…` pour tous) : la liste relit ses filtres dans l'URL. Erreurs : `400 VALIDATION_ERROR` (lien externe, file demandée par un collaborateur, nom vide) · `404` filtre d'un autre · `409 VIEW_NAME_TAKEN` (sans tenir compte de la casse) · `409 TOO_MANY_VIEWS`.
 
 **Détail (US01)**
 
@@ -511,15 +518,15 @@ Les gardes du client améliorent l'expérience ; **la sécurité reste assurée 
 
 ### Tickets
 
-| Méthode | Route                   | Accès                                       | Description                                                                                                                      |
-| ------- | ----------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| GET     | `/tickets`              | connecté                                    | Liste paginée. `user` : ses tickets (RG1). Filtres `?status=&priority=&category=&assignedTo=&createdBy=me&q=&sort=&page=&limit=` |
-| POST    | `/tickets`              | connecté                                    | Créer un ticket                                                                                                                  |
-| GET     | `/tickets/:id`          | propriétaire / staff                        | Détail + historique                                                                                                              |
-| PATCH   | `/tickets/:id`          | staff (titre/desc : propriétaire si `open`) | Modifier titre, description, catégorie, priorité                                                                                 |
-| PATCH   | `/tickets/:id/status`   | staff ; user pour `closed` / réouverture    | `{ status }` — transitions RG3                                                                                                   |
-| PATCH   | `/tickets/:id/assign`   | tech (soi-même) / admin                     | `{ assignedTo }`                                                                                                                 |
-| PATCH   | `/tickets/:id/priority` | support                                     | `{ priority }` — US12                                                                                                            |
+| Méthode | Route                   | Accès                                        | Description                                                                                                                      |
+| ------- | ----------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| GET     | `/tickets`              | connecté                                     | Liste paginée. `user` : ses tickets (RG1). Filtres `?status=&priority=&category=&assignedTo=&createdBy=me&q=&sort=&page=&limit=` |
+| POST    | `/tickets`              | connecté                                     | Créer un ticket                                                                                                                  |
+| GET     | `/tickets/:id`          | propriétaire / staff                         | Détail + historique                                                                                                              |
+| PATCH   | `/tickets/:id`          | staff (titre/desc : propriétaire si `open`)  | Modifier titre, description, catégorie, priorité                                                                                 |
+| PATCH   | `/tickets/:id/status`   | staff ; user pour `closed` / réouverture     | `{ status }` — transitions RG3                                                                                                   |
+| PATCH   | `/tickets/:id/assign`   | tech (ticket libre ou le sien, RG12) / admin | `{ assignedTo }`                                                                                                                 |
+| PATCH   | `/tickets/:id/priority` | support                                      | `{ priority }` — US12                                                                                                            |
 
 **Détail de la liste (US03 « Mes tickets », US04 « File du support »)** — une seule route `GET /tickets`, `routes/ticketRoutes.js`, `services/ticketService.js`.
 
@@ -581,10 +588,10 @@ stateDiagram-v2
   closed --> [*]
 ```
 
-| Route                                                              | Règles                                                                                                                                                                                                                                                                                                      | Réponses                                                                                                                                                                                                          |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PATCH /tickets/:id/status` `{ status }`                           | RG3 transitions ci-dessus ; RG2 l'auteur ne peut que fermer ou rouvrir un ticket **résolu** ; RG4 passage en cours sans assigné → assigné à l'agent ; RG5 entrée `status_changed` (+ `assigned`) ; dates : `firstResponseAt` (1ʳᵉ prise en charge), `resolvedAt` (effacée à la réouverture), `closedAt`     | `200 { ticket }` · `400` statut / id invalide · `403` action réservée au support · `404` ticket inexistant **ou d'un autre utilisateur** · `409 INVALID_TRANSITION` (`details.allowed`) · `409 CONCURRENT_UPDATE` |
-| `PATCH /tickets/:id/assign` `{ assignedTo: <id> \| "me" \| null }` | Support uniquement ; un technicien ne peut que **se** l'assigner, et seulement si le ticket est libre ; l'admin assigne à tout membre **actif** du support ou désassigne (`null`) ; ticket fermé non réassignable ; idempotent ; entrée `assigned` (`from` / `to`) ; `firstResponseAt` à la 1ʳᵉ assignation | `200 { ticket }` · `400 INVALID_ASSIGNEE` · `403` · `404` · `409 ALREADY_ASSIGNED` · `409 TICKET_CLOSED` · `409 CONCURRENT_UPDATE`                                                                                |
+| Route                                                              | Règles                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Réponses                                                                                                                                                                                                          |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PATCH /tickets/:id/status` `{ status, resolution? }`              | RG11 `resolution` (≥ 10 caractères) requise pour `resolved`, stockée dans `ticket.resolution { note, by, at }` et dans l'entrée d'historique (`note`), effacée du ticket à la réouverture ; RG3 transitions ci-dessus ; RG2 l'auteur ne peut que fermer ou rouvrir un ticket **résolu** ; RG4 passage en cours sans assigné → assigné à l'agent ; RG5 entrée `status_changed` (+ `assigned`) ; dates : `firstResponseAt` (1ʳᵉ prise en charge), `resolvedAt` (effacée à la réouverture), `closedAt` | `200 { ticket }` · `400` statut / id invalide · `403` action réservée au support · `404` ticket inexistant **ou d'un autre utilisateur** · `409 INVALID_TRANSITION` (`details.allowed`) · `409 CONCURRENT_UPDATE` |
+| `PATCH /tickets/:id/assign` `{ assignedTo: <id> \| "me" \| null }` | Support uniquement ; RG12 un technicien agit sur un ticket **libre ou le sien** : il le prend, l'attribue à un membre actif du support ou le libère (`null`) — le ticket d'un collègue → `409 ALREADY_ASSIGNED` ; l'admin assigne à tout membre **actif** du support ou désassigne (`null`) ; ticket fermé non réassignable ; idempotent ; entrée `assigned` (`from` / `to`) ; `firstResponseAt` à la 1ʳᵉ assignation                                                                               | `200 { ticket }` · `400 INVALID_ASSIGNEE` · `403` · `404` · `409 ALREADY_ASSIGNED` · `409 TICKET_CLOSED` · `409 CONCURRENT_UPDATE`                                                                                |
 
 **Changement de priorité (US12)** — `PATCH /tickets/:id/priority` `{ priority }`, même fichier de routes et même service que le cycle de vie.
 
@@ -635,10 +642,10 @@ stateDiagram-v2
 
 ### Utilisateurs (US14, admin)
 
-| Méthode | Route        | Accès | Description                                                                                                                        |
-| ------- | ------------ | ----- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| GET     | `/users`     | admin | `?q=` (prénom, nom, email), `role`, `status=active\|inactive`, `page`, `limit` (≤ 50) → `{ users, pagination }`, sans mot de passe |
-| PATCH   | `/users/:id` | admin | `{ role?, isActive? }` (au moins un des deux, `isActive` booléen strict) → `{ user }`                                              |
+| Méthode | Route        | Accès | Description                                                                                                                                                                                                                                                                        |
+| ------- | ------------ | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET     | `/users`     | admin | `?q=` (prénom, nom, email), `role`, `status=active\|inactive`, `page`, `limit` (≤ 50) → `{ users, pagination }`, sans mot de passe                                                                                                                                                 |
+| PATCH   | `/users/:id` | admin | `{ role?, isActive?, currentPassword? }` (au moins `role` ou `isActive`, `isActive` booléen strict) → `{ user }` ; RG13 `currentPassword` (celui de l'admin connecté) requis pour nommer un administrateur, sinon `403 PASSWORD_CONFIRMATION_REQUIRED` (`details.currentPassword`) |
 
 Un compte est **désactivé, jamais supprimé** (RG8) : ses tickets et messages gardent leurs références. Garde-fous :
 

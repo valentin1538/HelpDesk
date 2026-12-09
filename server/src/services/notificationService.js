@@ -76,13 +76,20 @@ const impactedIds = (ticket) => (ticket.impacted ?? []).map((entry) => idOf(entr
  * F10 — changement de statut : le demandeur, l'assigné et (US22) les personnes rattachées,
  * sauf l'auteur du changement. Elles apprennent ainsi la résolution de l'incident.
  */
+/** Début d'un texte pour un message de notification. */
+const excerpt = (text, max = 80) =>
+  text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+
 export function notifyStatusChanged(ticket, actor) {
   return notify(
     [idOf(ticket.createdBy), idOf(ticket.assignedTo), ...impactedIds(ticket)],
     {
       type: 'status_changed',
       ticket,
-      message: `${actor.firstName} a passé ${ticketLabel(ticket)} à « ${STATUS_LABELS[ticket.status]} »`,
+      message:
+        ticket.status === 'resolved' && ticket.resolution
+          ? `${actor.firstName} a résolu ${ticketLabel(ticket)} : « ${excerpt(ticket.resolution.note)} »`
+          : `${actor.firstName} a passé ${ticketLabel(ticket)} à « ${STATUS_LABELS[ticket.status]} »`,
     },
     actor,
   );

@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, ChevronRight, CircleAlert, FileSearch, RefreshCw } from 'lucide-react';
+import {
+  ArrowLeft,
+  ChevronRight,
+  CircleAlert,
+  CircleCheckBig,
+  FileSearch,
+  RefreshCw,
+} from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router';
 import { assignTicket, changePriority, changeStatus, getTicket } from '../api/tickets.js';
 import IncidentCard from '../components/incidents/IncidentCard.jsx';
 import AssigneeSelect from '../components/tickets/AssigneeSelect.jsx';
 import CommentThread from '../components/tickets/CommentThread.jsx';
+import ResolveForm from '../components/tickets/ResolveForm.jsx';
 import PriorityBadge from '../components/tickets/PriorityBadge.jsx';
 import PrioritySelect from '../components/tickets/PrioritySelect.jsx';
 import StatusBadge from '../components/tickets/StatusBadge.jsx';
@@ -16,7 +24,7 @@ import Card from '../components/ui/Card.jsx';
 import EmptyState from '../components/ui/EmptyState.jsx';
 import PageHeader from '../components/ui/PageHeader.jsx';
 import { CATEGORY_LABELS, ROLE_LABELS, STATUS_LABELS } from '../constants/labels.js';
-import { availableActions, isStaff } from '../constants/workflow.js';
+import { availableActions, canAssign, isStaff } from '../constants/workflow.js';
 import { useAuth } from '../hooks/useAuth.js';
 import { useSocketEvent, useTicketRoom } from '../hooks/useSocket.js';
 import { useStaff } from '../hooks/useStaff.js';
@@ -74,9 +82,9 @@ export default function TicketDetailPage() {
   const [loadError, setLoadError] = useState(null);
   const [actionError, setActionError] = useState(null);
   const [pending, setPending] = useState(null); // clé de l'action en cours
-  // US11 — l'admin assigne le ticket à un membre du support depuis le panneau Gestion
-  const isAdmin = user.role === 'admin';
-  const [staff, reloadStaff] = useStaff(isAdmin);
+  // US11 / revue Sprint 5 — le support attribue le ticket à un membre de l'équipe (panneau Gestion)
+  const [staff, reloadStaff] = useStaff(isStaff(user));
+  const [resolving, setResolving] = useState(false); // RG11 — formulaire de note de résolution ouvert
 
   const load = useCallback(async () => {
     setActionError(null);
@@ -101,7 +109,7 @@ export default function TicketDetailPage() {
       ticket: payload.ticket,
       people: { ...current?.people, ...payload.people },
     }));
-    if (isAdmin) reloadStaff(); // la charge de chaque membre du support a pu changer
+    if (isStaff(user)) reloadStaff(); // la charge de chaque membre du support a pu changer
   });
 
   useEffect(() => {
@@ -115,11 +123,18 @@ export default function TicketDetailPage() {
   }, [id]);
 
   async function runAction(action) {
+    // RG11 — « Marquer résolu » ouvre d'abord la note de résolution
+    if (action.run.type === 'status' && action.run.value === 'resolved' && !action.run.note) {
+      setResolving(true);
+      setActionError(null);
+      return;
+    }
     setPending(action.key);
     setActionError(null);
     try {
       const run = { status: changeStatus, priority: changePriority, assign: assignTicket };
-      const ticket = await run[action.run.type](id, action.run.value);
+      const ticket = await run[action.run.type](id, action.run.value, action.run.note);
+      setResolving(false);
       // la réponse contient le ticket à jour ; on complète l'annuaire avec le nouvel assigné
       setData((current) => ({
         ticket,
@@ -127,7 +142,7 @@ export default function TicketDetailPage() {
           ? { ...current.people, [ticket.assignedTo._id]: ticket.assignedTo }
           : current.people,
       }));
-      if (isAdmin && action.run.type === 'assign') reloadStaff(); // charge de chacun à jour
+      if (action.run.type === 'assign') reloadStaff(); // charge de chacun à jour
     } catch (err) {
       setActionError(err);
     } finally {
@@ -206,6 +221,19 @@ export default function TicketDetailPage() {
             <p className="ticket-description">{ticket.description}</p>
           </Card>
 
+          {ticket.resolution && (
+            <Card className="resolution-card">
+              <div className="resolution-head">
+                <CircleCheckBig size={18} aria-hidden="true" />
+                <h2>Résolution</h2>
+                <span className="text-secondary">
+                  par {fullName(ticket.resolution.by)}, {formatRelative(ticket.resolution.at)}
+                </span>
+              </div>
+              <p className="ticket-description">{ticket.resolution.note}</p>
+            </Card>
+          )}
+
           <Card title="Discussion">
             <CommentThread key={`${ticket._id}#${syncKey}`} ticket={ticket} readOnly={follower} />
           </Card>
@@ -237,7 +265,16 @@ export default function TicketDetailPage() {
               </div>
             )}
 
-            {actions.length > 0 ? (
+            {resolving ? (
+              <ResolveForm
+                pending={pending === 'resolve'}
+                onCancel={() => setResolving(false)}
+                onSubmit={(note) =>
+                  runAction({ key: 'resolve', run: { type: 'status', value: 'resolved', note } })
+                }
+                error={actionError?.details?.resolution}
+              />
+            ) : actions.length > 0 ? (
               <div className="ticket-actions">
                 {actions.map((action) => (
                   <Button
@@ -284,7 +321,7 @@ export default function TicketDetailPage() {
               </dd>
               <dt>Assigné à</dt>
               <dd>
-                {isAdmin && ticket.status !== 'closed' && staff.length > 0 ? (
+                {canAssign(ticket, user) && staff.length > 0 ? (
                   <AssigneeSelect
                     ticket={ticket}
                     staff={staff}

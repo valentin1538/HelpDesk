@@ -1,4 +1,4 @@
-import { Inbox, LayoutDashboard, ListChecks, Palette, PlusCircle, Users } from 'lucide-react';
+import { Inbox, LayoutDashboard, ListChecks, PlusCircle, Users } from 'lucide-react';
 /**
  * Navigation de la barre latérale, par groupes (inspiré de Jira).
  * `roles` : rôles autorisés à voir le lien (absent = tous les utilisateurs connectés).
@@ -34,7 +34,6 @@ export const NAV_GROUPS = Object.freeze([
         end: true,
       },
       { to: '/admin/users', label: 'Utilisateurs', icon: Users, roles: ['admin'] },
-      { to: '/styleguide', label: 'Guide de style', icon: Palette },
     ],
   },
 ]);

@@ -42,11 +42,14 @@ Dans un second terminal, remplir la base avec les données de démo (voir [Compt
 docker compose exec server npm run seed
 ```
 
-| Service  | URL                                           | Rôle                                                  |
-| -------- | --------------------------------------------- | ----------------------------------------------------- |
-| `client` | http://localhost:5173                         | React (Vite), proxy `/api` et `/socket.io` vers l'API |
-| `server` | http://localhost:5000/api/health              | API Express + Socket.io                               |
-| `mongo`  | `mongodb://localhost:27017` (MongoDB Compass) | Base MongoDB 8                                        |
+| Service   | URL                                           | Rôle                                                                                   |
+| --------- | --------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `client`  | http://localhost:5173                         | React (Vite), proxy `/api` et `/socket.io` vers l'API                                  |
+| `server`  | http://localhost:5000/api/health              | API Express + Socket.io                                                                |
+| `mongo`   | `mongodb://localhost:27017` (MongoDB Compass) | Base MongoDB 8                                                                         |
+| `mailpit` | http://localhost:8025                         | Boîte de réception de test : mails « mot de passe oublié » (rien ne part sur Internet) |
+
+> Après un `git pull` qui modifie `package-lock.json` (nouvelle dépendance), relancer avec **`docker compose up --build -V`** : `-V` recrée les volumes `node_modules` des conteneurs, sinon l'API plante au démarrage (`ERR_MODULE_NOT_FOUND`). Les données MongoDB ne sont pas touchées.
 
 Le code est **monté dans les conteneurs** : toute modification sur l'hôte redémarre l'API (nodemon) ou met à jour la page (Vite) automatiquement.
 

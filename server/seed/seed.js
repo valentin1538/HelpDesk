@@ -23,6 +23,15 @@ import {
 import { DEMO_PASSWORD, TICKETS, USERS } from './data.js';
 import { generateHistory } from './history.js';
 
+// RG11 — notes de résolution par défaut des tickets générés (par catégorie)
+const RESOLUTION_NOTES = {
+  hardware: 'Matériel diagnostiqué et remplacé ; fonctionnement vérifié avec l’utilisateur.',
+  software: 'Application réinstallée et mise à jour ; le problème ne se reproduit plus.',
+  network: 'Configuration réseau corrigée (port et DHCP) ; connexion testée sur le poste.',
+  access: 'Droits d’accès mis à jour dans l’annuaire ; connexion vérifiée par l’utilisateur.',
+  other: 'Demande traitée et vérifiée avec l’utilisateur.',
+};
+
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
 const reset = process.argv.includes('--reset');
@@ -108,7 +117,19 @@ async function main() {
         throw new Error(`Seed incohérent (« ${scenario.title} ») : ${from} → ${step.status}`);
       }
       ticket.status = step.status;
-      ticket.history.push({ action: 'status_changed', from, to: step.status, by: actor._id, at });
+      // RG11 — une résolution porte toujours sa note (celle du scénario, sinon une note type)
+      const note =
+        step.status === 'resolved' ? (step.note ?? RESOLUTION_NOTES[scenario.category]) : undefined;
+      ticket.history.push({
+        action: 'status_changed',
+        from,
+        to: step.status,
+        by: actor._id,
+        at,
+        ...(note && { note }),
+      });
+      if (note) ticket.resolution = { note, by: actor._id, at };
+      if (from === 'resolved' && step.status === 'in_progress') ticket.resolution = null;
       if (step.status === 'in_progress' && !ticket.assignedTo && STAFF_ROLES.includes(actor.role)) {
         ticket.assignedTo = actor._id;
         ticket.history.push({

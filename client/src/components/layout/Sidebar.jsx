@@ -1,8 +1,9 @@
-import { LogOut, X } from 'lucide-react';
-import { Link, NavLink } from 'react-router';
+import { LogOut, Star, X } from 'lucide-react';
+import { Link, NavLink, useLocation } from 'react-router';
 import { NAV_GROUPS } from '../../constants/navigation.js';
 import { ROLE_LABELS } from '../../constants/labels.js';
 import { useAuth } from '../../hooks/useAuth.js';
+import { canonicalPath, useSavedViews } from '../../hooks/useSavedViews.js';
 import Logo from '../brand/Logo.jsx';
 import Avatar from '../ui/Avatar.jsx';
 import Button from '../ui/Button.jsx';
@@ -12,6 +13,11 @@ export default function Sidebar({ open, onClose, onLogout }) {
   // `status` sert à afficher la carte utilisateur (et le bouton de déconnexion) ci-dessous :
   // sans lui, `status` désignerait la globale navigateur window.status ("") → carte jamais affichée.
   const { user, status } = useAuth();
+  const { views, remove } = useSavedViews();
+  const { pathname, search } = useLocation();
+  const current = canonicalPath(pathname, search);
+  // Filtres enregistrés, rangés sous la liste qu'ils filtrent (/queue → File du support)
+  const viewsOf = (to) => views.filter((v) => v.path.split('?')[0] === to);
 
   // US09 — n'afficher que les liens autorisés pour le rôle (groupes vides masqués)
   const visibleGroups = NAV_GROUPS.map((group) => ({
@@ -43,10 +49,44 @@ export default function Sidebar({ open, onClose, onLogout }) {
             <ul className="nav-list">
               {group.items.map(({ to, label, icon: Icon, end }) => (
                 <li key={to}>
-                  <NavLink to={to} end={end} className="nav-link" onClick={onClose}>
+                  <NavLink
+                    to={to}
+                    end={end}
+                    // Actif seulement sans filtre enregistré sélectionné (sinon c'est le favori qui l'est)
+                    className={({ isActive }) =>
+                      `nav-link${isActive && !viewsOf(to).some((v) => v.path === current) ? ' active' : ''}`
+                    }
+                    onClick={onClose}
+                  >
                     <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
                     {label}
                   </NavLink>
+                  {viewsOf(to).length > 0 && (
+                    <ul className="nav-sublist" aria-label={`Filtres enregistrés — ${label}`}>
+                      {viewsOf(to).map((view) => (
+                        <li key={view._id} className="nav-subitem">
+                          <Link
+                            to={view.path}
+                            className={`nav-link nav-sublink${view.path === current ? ' active' : ''}`}
+                            aria-current={view.path === current ? 'page' : undefined}
+                            onClick={onClose}
+                          >
+                            <Star size={13} aria-hidden="true" />
+                            <span className="nav-sublink-label">{view.name}</span>
+                          </Link>
+                          <button
+                            type="button"
+                            className="nav-subitem-remove"
+                            onClick={() => remove(view._id)}
+                            aria-label={`Supprimer le filtre « ${view.name} »`}
+                            title="Supprimer ce filtre"
+                          >
+                            <X size={13} aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ul>

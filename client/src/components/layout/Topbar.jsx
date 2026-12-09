@@ -5,8 +5,11 @@ import Logo from '../brand/Logo.jsx';
 import Button from '../ui/Button.jsx';
 import NotificationBell from './NotificationBell.jsx';
 
-/** Barre supérieure : menu (mobile), recherche (US20, à venir), notifications (US15), action « Créer ». */
-export default function Topbar({ onOpenMenu, menuOpen }) {
+// ⌘ sur Mac, Ctrl ailleurs : le raccourci affiché correspond au clavier de l'utilisateur
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+/** Barre supérieure : menu (mobile), recherche / commandes (Ctrl/⌘ + K), notifications, « Créer ». */
+export default function Topbar({ onOpenMenu, menuOpen, onOpenPalette }) {
   const { status } = useAuth();
 
   return (
@@ -25,15 +28,18 @@ export default function Topbar({ onOpenMenu, menuOpen }) {
         <Logo size={28} />
       </Link>
 
-      <div
-        className="topbar-search"
-        title="Recherche — bientôt disponible (US20)"
-        aria-disabled="true"
-      >
-        <Search size={16} aria-hidden="true" />
-        <span>Rechercher un ticket…</span>
-        <kbd>⌘K</kbd>
-      </div>
+      {status === 'authenticated' && (
+        <button
+          type="button"
+          className="topbar-search"
+          onClick={onOpenPalette}
+          aria-keyshortcuts={IS_MAC ? 'Meta+K' : 'Control+K'}
+        >
+          <Search size={16} aria-hidden="true" />
+          <span>Rechercher un ticket, une page…</span>
+          <kbd>{IS_MAC ? '⌘ K' : 'Ctrl K'}</kbd>
+        </button>
+      )}
 
       <div className="topbar-actions">
         {status === 'anonymous' ? (

@@ -6,9 +6,14 @@ export async function list(req, res) {
   res.json(await userService.listUsers({ q, role, status, page, limit }));
 }
 
-// PATCH /api/users/:id  { role?, isActive? } → 200 { user }
+// PATCH /api/users/:id  { role?, isActive?, currentPassword? } → 200 { user }
+//   currentPassword : mot de passe de l'admin connecté, requis pour nommer un administrateur
 export async function update(req, res) {
-  const { role, isActive } = req.body;
-  const user = await userService.updateUser(req.params.id, { role, isActive }, req.user);
+  const { role, isActive, currentPassword } = req.body;
+  const user = await userService.updateUser(
+    req.params.id,
+    { role, isActive, currentPassword },
+    req.user,
+  );
   res.json({ user });
 }

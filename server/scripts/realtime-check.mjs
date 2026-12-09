@@ -227,7 +227,10 @@ check(
 );
 const pierreNotifs = gP['notification:new'].length;
 await api('PATCH', `/tickets/${ticket._id}/status`, tKarim, { status: 'in_progress' });
-await api('PATCH', `/tickets/${ticket._id}/status`, tKarim, { status: 'resolved' });
+await api('PATCH', `/tickets/${ticket._id}/status`, tKarim, {
+  status: 'resolved',
+  resolution: 'Accès rétabli : routeur redémarré par l’opérateur.',
+});
 await wait(300);
 check(
   [iA, iK, iS, iP, iJ].every((g) => g['incident:ended'].length === 1),

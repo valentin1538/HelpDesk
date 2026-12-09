@@ -24,6 +24,8 @@ services:
     # --legacy-watch : scrutation, car les événements de fichiers Windows ne traversent pas les volumes.
     command: npx nodemon --legacy-watch src/server.js
     env_file: ./server/.env
+    environment:
+      SMTP_URL: smtp://mailpit:1025 # mails de l'application → Mailpit (http://localhost:8025)
     ports:
       - '5000:5000'
     volumes:
@@ -32,6 +34,15 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  # Faux serveur de mail : capture les emails envoyés (mot de passe oublié) et les affiche
+  # dans une boîte de réception web — http://localhost:8025. Rien ne sort vers Internet.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - '8025:8025'
 
   # Client React (Vite)
   client:

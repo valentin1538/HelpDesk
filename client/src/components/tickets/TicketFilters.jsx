@@ -2,6 +2,7 @@ import { Search, X } from 'lucide-react';
 import { CATEGORY_LABELS, PRIORITY_LABELS } from '../../constants/labels.js';
 import { fullName } from '../../utils/format.js';
 import Button from '../ui/Button.jsx';
+import SaveViewButton from './SaveViewButton.jsx';
 
 const ASSIGNEE_OPTIONS = [
   { value: '', label: 'Tous les assignés' },
@@ -93,6 +94,7 @@ export default function TicketFilters({ list, showAssignee = false, staff = [] }
           Effacer les filtres
         </Button>
       )}
+      <SaveViewButton />
     </div>
   );
 }

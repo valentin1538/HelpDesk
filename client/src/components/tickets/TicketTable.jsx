@@ -11,6 +11,9 @@ import StatusBadge from './StatusBadge.jsx';
  * Tableau de tickets (US03 « Mes tickets », US04 « File du support »).
  * Toute la ligne ouvre le détail ; le titre est aussi un vrai lien (clavier, clic molette).
  * La référence HD-XXXX est affichée au-dessus du titre (une colonne de moins, tableau lisible sans défilement).
+ * Largeur réduite : les colonnes secondaires (catégorie, date, demandeur, priorité, assigné) se replient
+ * dans une ligne sous le titre, selon la largeur DU TABLEAU (container queries, cf. lists.css) — tout le
+ * contenu reste visible sans défilement horizontal, quelle que soit la largeur de la barre latérale.
  *   showRequester / showAssignee : colonnes propres à la file du support
  *   assigneeAction(ticket)       : action affichée à la place de « Non assigné » (ex. « Prendre en charge »)
  */
@@ -33,12 +36,26 @@ export default function TicketTable({
         <thead>
           <tr>
             <th scope="col">Ticket</th>
-            {showRequester && <th scope="col">Demandeur</th>}
-            <th scope="col">Catégorie</th>
-            <th scope="col">Priorité</th>
+            {showRequester && (
+              <th scope="col" className="col-requester">
+                Demandeur
+              </th>
+            )}
+            <th scope="col" className="col-category">
+              Catégorie
+            </th>
+            <th scope="col" className="col-priority">
+              Priorité
+            </th>
             <th scope="col">Statut</th>
-            {showAssignee && <th scope="col">Assigné à</th>}
-            <th scope="col">Créé</th>
+            {showAssignee && (
+              <th scope="col" className="col-assignee">
+                Assigné à
+              </th>
+            )}
+            <th scope="col" className="col-created">
+              Créé
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -71,25 +88,46 @@ export default function TicketTable({
                 >
                   {ticket.title}
                 </Link>
+                {/* Colonnes repliées (largeur réduite) : affichées ici, sous le titre */}
+                <span className="list-cell-meta">
+                  {showRequester && (
+                    <span className="meta-requester">{fullName(ticket.createdBy)}</span>
+                  )}
+                  <span className="meta-category">{CATEGORY_LABELS[ticket.category]}</span>
+                  <span className="meta-created" title={formatDateTime(ticket.createdAt)}>
+                    {formatRelative(ticket.createdAt)}
+                  </span>
+                  <span className="meta-priority">
+                    <PriorityBadge priority={ticket.priority} />
+                  </span>
+                  {showAssignee && (
+                    <span className="meta-assignee">
+                      <Assignee ticket={ticket} action={assigneeAction?.(ticket)} compact />
+                    </span>
+                  )}
+                </span>
               </td>
               {showRequester && (
-                <td className="list-nowrap">
+                <td className="list-nowrap col-requester">
                   <Person person={ticket.createdBy} />
                 </td>
               )}
-              <td>{CATEGORY_LABELS[ticket.category]}</td>
-              <td className="list-nowrap">
+              <td className="col-category">{CATEGORY_LABELS[ticket.category]}</td>
+              <td className="list-nowrap col-priority">
                 <PriorityBadge priority={ticket.priority} />
               </td>
               <td className="list-nowrap">
                 <StatusBadge status={ticket.status} />
               </td>
               {showAssignee && (
-                <td className="list-nowrap">
+                <td className="list-nowrap col-assignee">
                   <Assignee ticket={ticket} action={assigneeAction?.(ticket)} />
                 </td>
               )}
-              <td className="list-nowrap list-muted" title={formatDateTime(ticket.createdAt)}>
+              <td
+                className="list-nowrap list-muted col-created"
+                title={formatDateTime(ticket.createdAt)}
+              >
                 {formatRelative(ticket.createdAt)}
               </td>
             </tr>
@@ -109,8 +147,10 @@ function Person({ person }) {
   );
 }
 
-function Assignee({ ticket, action }) {
-  if (ticket.assignedTo) return <Person person={ticket.assignedTo} />;
+function Assignee({ ticket, action, compact = false }) {
+  if (ticket.assignedTo) {
+    return compact ? <>→ {fullName(ticket.assignedTo)}</> : <Person person={ticket.assignedTo} />;
+  }
   if (action) {
     // Le clic sur l'action ne doit pas ouvrir le ticket (clic sur la ligne)
     return (

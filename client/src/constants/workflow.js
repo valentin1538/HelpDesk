@@ -76,7 +76,8 @@ export function availableActions(ticket, user) {
     run: { type: 'status', value: to },
   }));
 
-  // « M'assigner » : ticket non fermé, libre (technicien) ou assigné à un autre (admin)
+  // « M'assigner » : ticket non fermé, libre (technicien) ou assigné à un autre (admin).
+  // Attribuer à un collègue : sélecteur « Assigné à » du panneau Gestion (canAssign).
   const assignedToMe = ticket.assignedTo?._id === user._id;
   const canSelfAssign =
     from !== 'closed' &&
@@ -94,4 +95,13 @@ export function availableActions(ticket, user) {
   }
 
   return actions.sort((a, b) => Number(Boolean(b.primary)) - Number(Boolean(a.primary)));
+}
+
+/**
+ * Sélecteur d'assignation visible ? Admin : toujours (ticket non fermé). Technicien : ticket libre ou
+ * le sien — il le passe à un collègue ou le libère, sans retirer un ticket à quelqu'un d'autre.
+ */
+export function canAssign(ticket, user) {
+  if (!ticket || ticket.status === 'closed' || !isStaff(user)) return false;
+  return user.role === 'admin' || !ticket.assignedTo || ticket.assignedTo._id === user._id;
 }
