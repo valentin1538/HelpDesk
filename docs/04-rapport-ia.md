@@ -243,3 +243,116 @@ Résultat : relecture du code fusionné et contrôles automatiques. Ils couvrent
 2. Tester le code transmis au coéquipier **avant** de le lui envoyer.
 3. Vérifier chaque écran **à plusieurs largeurs** (bureau 1366 px et mobile), pas seulement par rôle.
 4. Lancer `npm audit` à chaque audit de fin de sprint.
+
+## Sprint 4 — Temps réel & statistiques (08/12/2026)
+
+### Prompts clés
+
+**1. Recadrage sur l'énoncé et choix de la différenciation**
+
+> « Peut-on commencer le sprint 4 ou c'est mieux d'attendre les features d'Edoardo ? De plus, peux-tu t'assurer que le projet suit bien le fil conducteur de l'énoncé, pas de divagation […] une fois le MVP complet, il faudra penser à une façon de se démarquer. »
+
+Résultat : vérification point par point de l'énoncé. Les deux exigences techniques manquantes (temps réel Socket.io, Aggregation Pipeline) passent en tête. Le Sprint 4 peut démarrer sans attendre, car il ne touche pas aux fichiers d'Edoardo. Pour se démarquer, plusieurs idées sont comparées ; la recommandation retenue reste dans le métier du help desk : la **détection d'incident de masse** (US22), qui s'appuie sur le temps réel et sur les agrégations au lieu d'ajouter un sujet à côté.
+→ **Retenu.** « On start sprint 4 […] on part aussi sur ton idée recommandée de détection d'incident de masse. »
+
+**2. Réalisation enchaînée**
+
+> « Yes, go US15 » · « Start US22 »
+
+Résultat : US07 + US08 (#63), US15 (#65), US10 (#66) et US22 (#67), chacune livrée de bout en bout et testée. Un script `test:realtime` vérifie les événements Socket.io avec plusieurs utilisateurs connectés, de la même façon que Postman pour l'API.
+→ **Retenu.** 24 pts livrés pour 16 prévus.
+
+**3. Relecture et intégration du travail du coéquipier**
+
+> « Yes, review #64 » · « J'ai merge la pull request 65, fais tout le reste de ton côté, merge develop dans la branche et résous tous les conflits d'un coup. »
+
+Résultat : US14 d'Edoardo relue puis mergée. Les conflits de la branche suivante ont été résolus en une seule fusion, puis la suite complète de tests a été relancée.
+→ **Retenu.**
+
+**4. Version et guide de test**
+
+> « Avant de fermer le sprint, merge la develop sur la main comme fin de sprint, fais-moi un résumé de tout ce qu'on a fait sprint 3 et 4 et comment tester l'application en local depuis la develop, chaque fonctionnalité. »
+
+Résultat : version v0.4 (#68, merge commit) et guide de test fonctionnalité par fonctionnalité, avec les comptes de démonstration.
+→ **Retenu.**
+
+### Analyse critique
+
+**Apports**
+
+- **Architecture temps réel sobre :** le socket ne fait que **pousser** ; toute écriture passe par l'API REST, qui valide puis émet. Les droits (RG1, notes internes, rattachés en lecture seule) restent donc à un seul endroit.
+- **Statistiques en une requête :** un seul pipeline `$facet`, des jours calculés à l'heure de Paris et des médianes plutôt que des moyennes pour les délais. `explain()` a vérifié l'usage des index, et a montré qu'un index partiel n'était **pas** utilisé.
+- **US22 cohérente avec le reste :** elle réutilise l'index texte, les rooms et les notifications existants.
+
+**Limites et points de vigilance**
+
+- Le volume livré en une journée par une seule personne rend la **relecture humaine** plus difficile : le chef de projet a relu l'application en usage réel au Sprint 5 et y a trouvé des défauts.
+- Le planning et ce rapport n'ont pas été mis à jour au fil du sprint (rattrapés à la clôture du Sprint 5).
+
+## Sprint 5 — Qualité, revue et US « could » (09/12/2026)
+
+### Prompts clés
+
+**1. Revue de l'application en usage réel**
+
+> Revue du chef de projet, en une liste : guide de style caché, recherche à rendre utilisable avec Ctrl/⌘ K ou J, tableau de la file qui déborde, barre de défilement, assignation limitée à « Prendre en charge », libellés confus entre demandeur et support, note de résolution à exiger, mot de passe oublié « le plus simple possible », promotion admin (« peut-être demander le mot de passe, sois critique »), filtres favoris dans la barre latérale, espacements. « Organise toutes ces modifs sur une branche retouche. »
+
+Résultat : chaque point est traité sur une seule branche (#71) avec des **choix argumentés** :
+
+- trois nouvelles règles métier documentées : RG11 note de résolution, RG12 assignation par un technicien, RG13 mot de passe redemandé pour promouvoir un admin ;
+- un mot de passe oublié par jeton à usage unique de 30 minutes, qui révoque les anciennes sessions, et Mailpit pour lire les emails en local ;
+- un tableau qui replie ses colonnes selon la place disponible ;
+- une palette de commandes au clavier.
+
+« Mass incident spammable » a été analysé et laissé tel quel, car c'est le comportement attendu. Deux tests Postman ont révélé un vrai défaut : supprimer le filtre d'un autre utilisateur répondait 204. Il a été corrigé avant la PR.
+→ **Retenu.** « Rien à redire, j'ai merge et tout me paraît parfait. »
+
+**2. Relecture du travail du coéquipier, sans commentaire bloquant**
+
+> « Edoardo a-t-il fini son travail ? Si oui, review ses PR […] si c'est du bon travail, dis-moi de merger, sinon retouche et dis-moi quand tout est bon. »
+
+Résultat : la CI de TECH-17 a été rejouée en local (job API complet). Le travail était bon ; quelques compléments ont été ajoutés directement dans sa PR : permissions minimales, lint du serveur, tests temps réel. La base de la PR a été remise sur `develop`.
+→ **Retenu.** CI verte sur GitHub, PR mergée.
+
+**3. Arbitrage de périmètre**
+
+> « On fait US16 à 20 avant clôture du sprint 5 ou après ? » → « US16, 19, 20 avant. »
+
+Résultat : l'analyse sépare les US courtes et sans décision métier (US16, US19, US20) de celles qui demandent des choix (US18 : délais cibles) ou plus de sécurité (US17 : fichiers envoyés). Les trois premières sont livrées dans la journée (#72, #73, #74). Les deux autres forment le Sprint 6.
+→ **Retenu.**
+
+**4. Résolution de conflits et clôture**
+
+> « US19 #73 en conflits, règle-les » · « Clôture le sprint 5 […] un merge sur la main serait le bienvenu. »
+
+Résultat : les conflits sont résolus en gardant les deux côtés, puis la suite complète est relancée. L'audit de fin de sprint a été fait, les bilans des Sprints 3 à 5 mis à jour et la version v0.5 publiée.
+→ **Retenu.**
+
+### Analyse critique
+
+**Apports**
+
+- **Esprit critique sur la demande :** pour la promotion admin, l'IA a recommandé de redemander le mot de passe de l'admin plutôt qu'une simple confirmation, et a expliqué pourquoi : une session volée ne doit pas suffire. Pour l'incident « spammable », elle a recommandé de **ne rien changer**.
+- **Tests qui trouvent de vrais défauts :**
+  - un statut 204 sur la suppression du filtre d'un autre utilisateur ;
+  - une recherche sans accents qui ne trouvait pas « comptabilité ». Le moteur plein texte de MongoDB racinise avant d'ôter les accents ; une correspondance sans accents a été ajoutée.
+- **Sécurité :**
+  - jetons de réinitialisation hachés ;
+  - limitation de débit dédiée à la réinitialisation ;
+  - anciennes sessions révoquées (API et socket) ;
+  - avis `npm audit` corrigés (0 vulnérabilité) ;
+  - `nodemailer` mis en version 10 plutôt qu'une version 7 vulnérable ;
+  - indicateur « en train d'écrire » d'une note interne réservé au support.
+
+**Limites et points de vigilance**
+
+- L'IA a d'abord annoncé un lint « OK » alors que le script `npm run lint` n'existait pas encore à la racine : avec `--silent`, l'erreur passait inaperçue. Il faut lire le résultat de chaque commande, pas seulement l'absence d'erreur affichée.
+- Une dépendance ajoutée (`nodemailer`) a cassé le conteneur de développement de l'utilisateur jusqu'à `docker compose up --build -V`. La consigne est maintenant dans le README.
+- Plusieurs PR en parallèle qui modifient la collection Postman créent des conflits ; il faut les résoudre puis **relancer toute la suite**.
+
+### Bonnes pratiques retenues pour la suite
+
+1. Faire relire l'application **en usage réel** par quelqu'un qui ne l'a pas codée, en plus des tests automatiques.
+2. Dans une revue, ne pas tout accepter : chaque demande reçoit une recommandation argumentée, y compris « ne rien changer ».
+3. Vérifier qu'une commande de contrôle **existe et s'exécute** avant de conclure qu'elle passe.
+4. Mettre à jour le planning et ce rapport **dans la PR de chaque élément**.

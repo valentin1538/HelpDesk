@@ -27,9 +27,16 @@ export default function IncidentBanner() {
     }
   }, []);
 
+  // chargement initial (ignoré si le composant est démonté avant la réponse)
   useEffect(() => {
-    load();
-  }, [load]);
+    let alive = true;
+    listActiveIncidents()
+      .then((list) => alive && setIncidents(list))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useSocketEvent('incident:declared', ({ incident }) => {
     load();
