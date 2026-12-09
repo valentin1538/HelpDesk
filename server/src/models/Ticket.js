@@ -15,6 +15,8 @@ const historySchema = new mongoose.Schema(
     to: { type: String, default: null },
     by: { type: ObjectId, ref: 'User', required: true },
     at: { type: Date, default: Date.now },
+    // RG11 — note de résolution, conservée dans l'historique (passage à « résolu »)
+    note: { type: String, maxlength: 2000 },
   },
   { _id: false },
 );
@@ -80,6 +82,18 @@ const ticketSchema = new mongoose.Schema(
     },
     createdBy: { type: ObjectId, ref: 'User', required: true },
     assignedTo: { type: ObjectId, ref: 'User', default: null },
+    // RG11 — résolution courante (ce qui a été fait), affichée au demandeur ; null si non résolu
+    resolution: {
+      type: new mongoose.Schema(
+        {
+          note: { type: String, required: true, maxlength: 2000 },
+          by: { type: ObjectId, ref: 'User', required: true },
+          at: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     history: { type: [historySchema], default: [] },
     // US22 — incident de masse
     impacted: { type: [impactedSchema], default: [] },

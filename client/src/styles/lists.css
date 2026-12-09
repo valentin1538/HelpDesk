@@ -11,7 +11,6 @@
   padding-bottom: var(--space-3);
   border-bottom: 1px solid var(--color-border);
   overflow-x: auto;
-  scrollbar-width: thin;
 }
 .list-tab {
   display: inline-flex;
@@ -93,6 +92,8 @@
 .list-table-wrap {
   margin-inline: calc(-1 * var(--space-6));
   overflow-x: auto;
+  /* Les colonnes se replient selon la largeur du tableau, pas de la fenêtre (barre latérale incluse) */
+  container: tickets / inline-size;
   transition: opacity var(--duration-base) var(--ease-out);
 }
 .list-table-wrap[aria-busy='true'] {
@@ -138,7 +139,57 @@
   border-bottom: 0;
 }
 .list-cell-title {
-  min-width: 240px;
+  min-width: 200px;
+}
+
+/* Colonnes repliées sous le titre quand le tableau manque de place */
+.list-cell-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+.list-cell-meta > span {
+  display: none;
+}
+@container tickets (max-width: 1000px) {
+  .list-table .col-category,
+  .list-table .col-created {
+    display: none;
+  }
+  .list-cell-meta .meta-category,
+  .list-cell-meta .meta-created {
+    display: inline-flex;
+  }
+}
+@container tickets (max-width: 820px) {
+  .list-table .col-requester {
+    display: none;
+  }
+  .list-cell-meta .meta-requester {
+    display: inline-flex;
+  }
+}
+@container tickets (max-width: 640px) {
+  .list-table .col-priority {
+    display: none;
+  }
+  .list-cell-meta .meta-priority {
+    display: inline-flex;
+  }
+}
+@container tickets (max-width: 520px) {
+  .list-table .col-assignee {
+    display: none;
+  }
+  .list-cell-meta .meta-assignee {
+    display: inline-flex;
+  }
+  .list-cell-title {
+    min-width: 0;
+  }
 }
 .list-cell-title .ticket-key {
   display: block;
@@ -167,6 +218,30 @@
 .list-skeleton {
   display: grid;
   gap: var(--space-2);
+}
+
+/* --- Enregistrer le filtre courant --- */
+.save-view-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.save-view-form .input {
+  width: 200px;
+}
+.save-view-error {
+  flex-basis: 100%;
+  color: var(--color-danger-text);
+  font-size: var(--text-xs);
+}
+.save-view-done {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-accent-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
 }
 
 /* --- Message de confirmation (prise en charge depuis la file) --- */

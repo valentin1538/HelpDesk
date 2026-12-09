@@ -2,6 +2,19 @@ import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import { ROLES } from './constants.js';
 
+/**
+ * Filtre enregistré (« favori ») : un raccourci nommé vers une liste filtrée, affiché dans la barre
+ * latérale. Seule l'adresse interne de la liste est stockée (ex. /queue?tab=in_progress&assignee=me) :
+ * la liste relit ses filtres dans l'URL, rien d'autre à mémoriser.
+ */
+const savedViewSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 40 },
+    path: { type: String, required: true, maxlength: 300 },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+
 const userSchema = new mongoose.Schema(
   {
     firstName: {
@@ -40,6 +53,16 @@ const userSchema = new mongoose.Schema(
     department: { type: String, trim: true, maxlength: 80 },
     // RG8 — on désactive plutôt que supprimer (préserve les références des tickets)
     isActive: { type: Boolean, default: true },
+    // Mot de passe oublié : empreinte SHA-256 du lien envoyé par mail (jamais le lien lui-même), 30 min
+    passwordReset: {
+      type: new mongoose.Schema({ tokenHash: String, expiresAt: Date }, { _id: false }),
+      default: undefined,
+      select: false,
+    },
+    // Date du dernier changement de mot de passe : les sessions ouvertes avant sont refusées
+    passwordChangedAt: { type: Date, select: false },
+    // Filtres enregistrés de l'utilisateur — lus par leur propre route, jamais avec le profil
+    savedViews: { type: [savedViewSchema], default: [], select: false },
   },
   {
     timestamps: true,
@@ -47,6 +70,9 @@ const userSchema = new mongoose.Schema(
       virtuals: true,
       transform(doc, ret) {
         delete ret.password;
+        delete ret.passwordReset;
+        delete ret.passwordChangedAt;
+        delete ret.savedViews;
         delete ret.__v;
         delete ret.id;
         return ret;

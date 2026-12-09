@@ -64,6 +64,14 @@
     {
       "key": "colleagueToken",
       "value": ""
+    },
+    {
+      "key": "viewId",
+      "value": ""
+    },
+    {
+      "key": "userViewId",
+      "value": ""
     }
   ],
   "event": [
@@ -72,7 +80,8 @@
       "script": {
         "type": "text/javascript",
         "exec": [
-          "pm.test('Réponse JSON', () => pm.response.to.be.json);",
+          "// 204 No Content (suppression) : pas de corps",
+          "if (pm.response.code !== 204) pm.test('Réponse JSON', () => pm.response.to.be.json);",
           "if (pm.response.code >= 400) {",
           "  pm.test(\"Format d'erreur { error: { code, message } }\", () => {",
           "    const { error } = pm.response.json();",
@@ -1202,7 +1211,7 @@
           ]
         },
         {
-          "name": "Technicien → résoudre",
+          "name": "Technicien → résoudre sans note → 400 (RG11)",
           "request": {
             "method": "PATCH",
             "header": [
@@ -1242,9 +1251,117 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});",
+                  "pm.test('Erreur sur le champ resolution', () => pm.expect(pm.response.json().error.details).to.have.property('resolution'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Technicien → note trop courte → 400 (RG11)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{ticketId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{ticketId}}", "status"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"resolved\",\n  \"resolution\": \"   ok   \"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});",
+                  "pm.test('Erreur sur le champ resolution', () => pm.expect(pm.response.json().error.details).to.have.property('resolution'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Technicien → résoudre",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{ticketId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{ticketId}}", "status"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"resolved\",\n  \"resolution\": \"Câble réseau remplacé et port du switch réactivé ; connexion vérifiée.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
                   "pm.test('200, resolvedAt renseigné', () => {",
                   "  pm.response.to.have.status(200);",
                   "  pm.expect(pm.response.json().ticket.resolvedAt).to.be.a('string');",
+                  "});",
+                  "pm.test('RG11 — note de résolution enregistrée et historisée', () => {",
+                  "  const { ticket } = pm.response.json();",
+                  "  pm.expect(ticket.resolution.note).to.eql('Câble réseau remplacé et port du switch réactivé ; connexion vérifiée.');",
+                  "  pm.expect(ticket.resolution.by._id).to.eql(pm.collectionVariables.get('techId'));",
+                  "  pm.expect(ticket.history.at(-1).note).to.eql(ticket.resolution.note);",
                   "});"
                 ]
               }
@@ -2806,6 +2923,208 @@
               }
             }
           ]
+        },
+        {
+          "name": "Nommer admin — sans mot de passe → 403",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{userId}}"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"admin\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 PASSWORD_CONFIRMATION_REQUIRED', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('PASSWORD_CONFIRMATION_REQUIRED');",
+                  "});",
+                  "pm.test('Champ currentPassword signalé', () => pm.expect(pm.response.json().error.details.currentPassword).to.eql('Mot de passe requis'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nommer admin — mauvais mot de passe → 403",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{userId}}"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"admin\",\n  \"currentPassword\": \"Faux12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 PASSWORD_CONFIRMATION_REQUIRED', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('PASSWORD_CONFIRMATION_REQUIRED');",
+                  "});",
+                  "pm.test('Mot de passe incorrect', () => pm.expect(pm.response.json().error.details.currentPassword).to.eql('Mot de passe incorrect'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nommer admin — avec le mot de passe de l’admin → 200",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{userId}}"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"admin\",\n  \"currentPassword\": \"{{demoPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + rôle admin', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().user.role).to.eql('admin');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rétrograder en collaborateur (sans confirmation) → 200",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{userId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["users", "{{userId}}"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"user\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + rôle user', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().user.role).to.eql('user');",
+                  "});"
+                ]
+              }
+            }
+          ]
         }
       ]
     },
@@ -3368,7 +3687,7 @@
       ]
     },
     {
-      "name": "08 — Assignation par l’admin (US11)",
+      "name": "08 — Assignation (US11, revue Sprint 5)",
       "description": "Équipe du support (GET /staff) puis assignation du ticket du dossier 04 par l’administrateur. La notification « ticket_assigned » est enregistrée côté serveur (affichée par US15).",
       "item": [
         {
@@ -3571,7 +3890,7 @@
           ]
         },
         {
-          "name": "Technicien — assigner à un collègue → 403",
+          "name": "Technicien — passer SON ticket à un collègue → 200",
           "request": {
             "method": "PATCH",
             "header": [
@@ -3611,9 +3930,115 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('403 FORBIDDEN', () => {",
-                  "  pm.response.to.have.status(403);",
-                  "  pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN');",
+                  "const { ticket } = pm.response.json();",
+                  "pm.test('200 + assigné au collègue', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(ticket.assignedTo._id).to.eql(pm.collectionVariables.get('adminId'));",
+                  "});",
+                  "pm.test('Historisé : du technicien vers le collègue', () => {",
+                  "  const last = ticket.history.at(-1);",
+                  "  pm.expect(last.from).to.eql(pm.collectionVariables.get('techId'));",
+                  "  pm.expect(last.by._id).to.eql(pm.collectionVariables.get('techId'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Technicien — reprendre le ticket d’un collègue → 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{commentTicketId}}/assign",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{commentTicketId}}", "assign"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assignedTo\": \"me\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 ALREADY_ASSIGNED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('ALREADY_ASSIGNED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Technicien — libérer le ticket d’un collègue → 409",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{commentTicketId}}/assign",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{commentTicketId}}", "assign"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assignedTo\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 ALREADY_ASSIGNED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('ALREADY_ASSIGNED');",
                   "});"
                 ]
               }
@@ -5734,7 +6159,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"status\": \"resolved\"\n}",
+              "raw": "{\n  \"status\": \"resolved\",\n  \"resolution\": \"Box Internet redémarrée par l’opérateur ; accès rétabli pour tout le service.\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -5936,6 +6361,811 @@
                   "  pm.response.to.have.status(200);",
                   "  pm.expect(pm.response.json().incidents.avoided).to.be.at.least(1);",
                   "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "13 — Filtres enregistrés (revue Sprint 5)",
+      "description": "Raccourcis de la barre latérale : chaque utilisateur enregistre ses listes filtrées (adresse interne uniquement), invisibles des autres.",
+      "item": [
+        {
+          "name": "Filtres — sans token → 401",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/views",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "views"]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401', () => {", "  pm.response.to.have.status(401);", "});"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Technicien — aucun filtre au départ",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/views",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "views"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + liste vide', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().views).to.eql([]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Technicien — enregistrer « Réseau en cours » → 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/views",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "views"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Réseau en cours\",\n  \"path\": \"/queue?category=network&tab=in_progress\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { view } = pm.response.json();",
+                  "pm.test('201 + filtre renvoyé', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(view.path).to.eql('/queue?category=network&tab=in_progress');",
+                  "  pm.expect(view.name).to.eql('Réseau en cours');",
+                  "});",
+                  "pm.collectionVariables.set('viewId', view._id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Même nom (casse différente) → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/views",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "views"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"réseau EN COURS\",\n  \"path\": \"/queue?tab=open\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 VIEW_NAME_TAKEN', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VIEW_NAME_TAKEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lien externe → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/views",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "views"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Pirate\",\n  \"path\": \"https://exemple.com/queue\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Lien « //hôte » → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/views",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "views"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Pirate 2\",\n  \"path\": \"//exemple.com/queue\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nom vide → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/views",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "views"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"   \",\n  \"path\": \"/queue\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Collaborateur — filtre de la file → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/views",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "views"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"File\",\n  \"path\": \"/queue?tab=open\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Collaborateur — filtre de « Mes tickets » → 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/views",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "views"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Mes résolus\",\n  \"path\": \"/tickets?tab=resolved\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('userViewId', pm.response.json().view._id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Technicien — ne voit que ses filtres",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/views",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "views"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { views } = pm.response.json();",
+                  "pm.test('200 + un seul filtre, le sien', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(views.map((v) => v._id)).to.eql([pm.collectionVariables.get('viewId')]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Technicien — supprimer le filtre d’un autre → 404",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/views/{{userViewId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "views", "{{userViewId}}"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('404', () => {", "  pm.response.to.have.status(404);", "});"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Profil — les filtres ne sont pas renvoyés avec /auth/me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "me"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Pas de savedViews dans le profil', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().user).to.not.have.property('savedViews');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Technicien — supprimer son filtre → 204",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/views/{{viewId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "views", "{{viewId}}"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('204', () => {", "  pm.response.to.have.status(204);", "});"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Collaborateur — supprimer son filtre → 204",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/views/{{userViewId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "views", "{{userViewId}}"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('204', () => {", "  pm.response.to.have.status(204);", "});"]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "14 — Mot de passe oublié (revue Sprint 5)",
+      "description": "Lien par email (Mailpit en local : http://localhost:8025), valable 30 min, usage unique. Même réponse que le compte existe ou non. Le parcours complet (lien reçu → nouveau mot de passe → anciennes sessions refusées) se teste dans Mailpit, le jeton n’étant jamais renvoyé par l’API.",
+      "item": [
+        {
+          "name": "Demande — email invalide → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/forgot-password",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "forgot-password"]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"pas-un-email\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Demande — compte existant → 200",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/forgot-password",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "forgot-password"]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{userEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + message neutre', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().message).to.eql('Si un compte existe pour cet email, un lien de réinitialisation vient de lui être envoyé.');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Demande — email inconnu → même réponse 200",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/forgot-password",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "forgot-password"]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"personne@inconnu.test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + message identique (aucun compte révélé)', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().message).to.eql('Si un compte existe pour cet email, un lien de réinitialisation vient de lui être envoyé.');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Réinitialisation — lien inconnu → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/reset-password",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "reset-password"]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"password\": \"Nouveau123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 INVALID_RESET_TOKEN', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('INVALID_RESET_TOKEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Réinitialisation — mot de passe trop faible → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/reset-password",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "reset-password"]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\n  \"password\": \"court\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});",
+                  "pm.test('Erreur sur password', () => pm.expect(pm.response.json().error.details).to.have.property('password'));"
                 ]
               }
             }

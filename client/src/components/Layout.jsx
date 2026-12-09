@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router';
+import SavedViewsProvider from '../context/SavedViewsProvider.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import IncidentBanner from './incidents/IncidentBanner.jsx';
+import CommandPalette from './layout/CommandPalette.jsx';
 import LiveTicketAlerts from './layout/LiveTicketAlerts.jsx';
 import Sidebar from './layout/Sidebar.jsx';
 import Topbar from './layout/Topbar.jsx';
@@ -14,6 +16,19 @@ export default function Layout() {
   const { logout } = useAuth();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  // Palette de commandes : Ctrl/⌘ + K (ou + J), depuis n'importe quelle page
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && ['k', 'j'].includes(e.key.toLowerCase())) {
+        e.preventDefault();
+        setPaletteOpen((open) => !open);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // Le tiroir se referme au clic sur un lien (Sidebar → onClose), sur le fond, ou avec Échap
   useEffect(() => {
@@ -29,26 +44,33 @@ export default function Layout() {
   }
 
   return (
-    <div className="app-shell">
-      <a className="skip-link" href="#contenu">
-        Aller au contenu
-      </a>
-      <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} onLogout={handleLogout} />
-      <div
-        className="sidebar-overlay"
-        data-open={menuOpen}
-        onClick={() => setMenuOpen(false)}
-        aria-hidden="true"
-      />
+    <SavedViewsProvider>
+      <div className="app-shell">
+        <a className="skip-link" href="#contenu">
+          Aller au contenu
+        </a>
+        <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} onLogout={handleLogout} />
+        <div
+          className="sidebar-overlay"
+          data-open={menuOpen}
+          onClick={() => setMenuOpen(false)}
+          aria-hidden="true"
+        />
 
-      <LiveTicketAlerts />
-      <div className="main-area">
-        <Topbar menuOpen={menuOpen} onOpenMenu={() => setMenuOpen(true)} />
-        <main id="contenu" className="content" tabIndex={-1}>
-          <IncidentBanner />
-          <Outlet />
-        </main>
+        <LiveTicketAlerts />
+        {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}
+        <div className="main-area">
+          <Topbar
+            menuOpen={menuOpen}
+            onOpenMenu={() => setMenuOpen(true)}
+            onOpenPalette={() => setPaletteOpen(true)}
+          />
+          <main id="contenu" className="content" tabIndex={-1}>
+            <IncidentBanner />
+            <Outlet />
+          </main>
+        </div>
       </div>
-    </div>
+    </SavedViewsProvider>
   );
 }

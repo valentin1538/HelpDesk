@@ -51,6 +51,13 @@ export default function AuthProvider({ children }) {
     [openSession],
   );
 
+  // Mot de passe oublié : le nouveau mot de passe ouvre directement la session
+  const resetPassword = useCallback(
+    async (token, password) =>
+      openSession((await http.post('/auth/reset-password', { token, password })).data),
+    [openSession],
+  );
+
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY);
     setUser(null);
@@ -58,8 +65,8 @@ export default function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, status, login, register, logout }),
-    [user, status, login, register, logout],
+    () => ({ user, status, login, register, resetPassword, logout }),
+    [user, status, login, register, resetPassword, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

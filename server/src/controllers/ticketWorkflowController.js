@@ -1,8 +1,9 @@
 import * as workflow from '../services/ticketWorkflowService.js';
 
-// PATCH /api/tickets/:id/status  { status } → 200 { ticket }
+// PATCH /api/tickets/:id/status  { status, resolution? } → 200 { ticket }   (resolution requise pour « resolved »)
 export async function changeStatus(req, res) {
-  const ticket = await workflow.changeStatus(req.params.id, req.body.status, req.user);
+  const { status, resolution } = req.body;
+  const ticket = await workflow.changeStatus(req.params.id, status, req.user, { resolution });
   res.json({ ticket });
 }
 

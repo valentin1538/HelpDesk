@@ -59,9 +59,25 @@ export async function listUsers({ q, role, status, page, limit } = {}) {
  * Après un changement de rôle ou d'état, les connexions temps réel du compte sont coupées :
  * à la reconnexion, le handshake recharge le compte (rooms selon le nouveau rôle, refus si désactivé).
  */
-export async function updateUser(userId, { role, isActive }, actor) {
+export async function updateUser(userId, { role, isActive, currentPassword }, actor) {
   const user = await User.findById(userId);
   if (!user) throw AppError.notFound('Utilisateur introuvable');
+
+  // Nommer un administrateur donne tous les droits : l'admin confirme avec SON mot de passe
+  // (session laissée ouverte, jeton volé → pas d'élévation de privilèges sans le mot de passe).
+  if (role === 'admin' && user.role !== 'admin') {
+    const self = await User.findById(actor._id).select('+password');
+    const valid =
+      typeof currentPassword === 'string' && (await self.comparePassword(currentPassword));
+    if (!valid) {
+      throw new AppError(
+        403,
+        'PASSWORD_CONFIRMATION_REQUIRED',
+        'Confirmez avec votre mot de passe pour nommer un administrateur',
+        { currentPassword: currentPassword ? 'Mot de passe incorrect' : 'Mot de passe requis' },
+      );
+    }
+  }
 
   const losesAdmin = user.role === 'admin' && ((role && role !== 'admin') || isActive === false);
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { CircleAlert, Search, UserCheck, UserX, Users } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import { listUsers, updateUser } from '../api/users.js';
+import PromoteAdminDialog from '../components/users/PromoteAdminDialog.jsx';
 import Avatar from '../components/ui/Avatar.jsx';
 import Badge from '../components/ui/Badge.jsx';
 import Button from '../components/ui/Button.jsx';
@@ -81,7 +82,23 @@ export default function AdminUsersPage() {
 
   const setFilter = (name) => (event) => updateFilters({ [name]: event.target.value });
 
+  // Promotion en administrateur : confirmée par le mot de passe de l'admin (PromoteAdminDialog)
+  const [promoting, setPromoting] = useState(null);
+
+  async function confirmPromotion(currentPassword) {
+    const updated = await updateUser(promoting._id, { role: 'admin', currentPassword });
+    setData((current) => ({
+      ...current,
+      users: current.users.map((u) => (u._id === updated._id ? updated : u)),
+    }));
+    setPromoting(null);
+  }
+
   async function change(target, changes) {
+    if (changes.role === 'admin') {
+      setPromoting(target);
+      return;
+    }
     setPending(target._id);
     setRowError(null);
     try {
@@ -99,6 +116,11 @@ export default function AdminUsersPage() {
 
   return (
     <>
+      <PromoteAdminDialog
+        target={promoting}
+        onConfirm={confirmPromotion}
+        onCancel={() => setPromoting(null)}
+      />
       <PageHeader
         title="Utilisateurs"
         description="Rôles et accès des comptes. Un compte est désactivé, jamais supprimé : ses tickets et messages restent consultables."
