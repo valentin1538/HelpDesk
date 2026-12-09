@@ -20,6 +20,12 @@ export async function changeStatus(id, status, resolution) {
   return data.ticket;
 }
 
+// US19 — POST /api/tickets/:id/satisfaction { rating, comment? } → { ticket }
+export async function rateTicket(id, rating, comment) {
+  const { data } = await http.post(`/tickets/${id}/satisfaction`, { rating, comment });
+  return data.ticket;
+}
+
 // US05 — PATCH /api/tickets/:id/assign → { ticket }   (assignedTo : id, 'me' ou null)
 export async function assignTicket(id, assignedTo) {
   const { data } = await http.patch(`/tickets/${id}/assign`, { assignedTo });

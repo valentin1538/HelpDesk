@@ -1202,3 +1202,78 @@ a.toast-body:hover strong {
   gap: var(--space-2);
   margin-top: var(--space-5);
 }
+
+/* =====================================================================
+   US19 — Satisfaction à la clôture
+   ===================================================================== */
+.satisfaction-card {
+  border-color: color-mix(in srgb, var(--color-accent) 35%, var(--color-border));
+}
+.satisfaction-card form {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+.satisfaction-card .field {
+  width: 100%;
+}
+.satisfaction-head {
+  display: flex;
+  gap: var(--space-3);
+  color: var(--color-accent-text);
+}
+.satisfaction-head h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-base);
+}
+.satisfaction-head p {
+  margin: 2px 0 0;
+  font-size: var(--text-sm);
+}
+.stars-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.stars {
+  display: inline-flex;
+  gap: 2px;
+  color: var(--color-border-strong);
+}
+.star {
+  display: inline-grid;
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.star:has(input:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.stars svg {
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+.stars .is-on {
+  color: #f5b301;
+}
+.star:hover svg {
+  transform: scale(1.1);
+}
+.stars-caption {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+.satisfaction-comment {
+  margin: var(--space-3) 0 0;
+  color: var(--color-text-secondary);
+  font-style: italic;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stars svg {
+    transition: none;
+  }
+}

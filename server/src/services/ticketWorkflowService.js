@@ -4,6 +4,7 @@ import { emitIncidentDeclared, emitIncidentEnded, emitTicketUpdated } from '../s
 import {
   notifyAssigned,
   notifyIncidentDeclared,
+  notifySatisfaction,
   notifyStatusChanged,
 } from './notificationService.js';
 import { findTicketForUser, isStaff, populateTicket, withPeople } from './ticketAccess.js';
@@ -184,6 +185,35 @@ export async function changePriority(ticketId, priority, actor) {
     at: new Date(),
   });
   return saveAndBroadcast(ticket);
+}
+
+/**
+ * US19 — Note de satisfaction (1 à 5, commentaire facultatif) donnée par le demandeur, une seule
+ * fois, sur son ticket fermé. Historisée ; le technicien assigné est notifié.
+ */
+export async function rateTicket(ticketId, { rating, comment }, actor) {
+  const ticket = await findTicketForUser(ticketId, actor);
+  if (!ticket.createdBy.equals(actor._id)) {
+    throw AppError.forbidden('Seul le demandeur peut noter la résolution de son ticket');
+  }
+  if (ticket.status !== 'closed') {
+    throw new AppError(409, 'TICKET_NOT_CLOSED', 'Le ticket doit être fermé pour être noté');
+  }
+  if (ticket.satisfaction) {
+    throw new AppError(409, 'ALREADY_RATED', 'Vous avez déjà noté ce ticket');
+  }
+  const now = new Date();
+  const text = typeof comment === 'string' ? comment.trim() : '';
+  ticket.satisfaction = { rating, ...(text && { comment: text }), at: now };
+  ticket.history.push({
+    action: 'satisfaction_rated',
+    to: String(rating),
+    by: actor._id,
+    at: now,
+  });
+  await saveAndBroadcast(ticket);
+  await notifySatisfaction(ticket, actor);
+  return ticket;
 }
 
 /** US22 — un incident est annoncé et pas encore terminé. */

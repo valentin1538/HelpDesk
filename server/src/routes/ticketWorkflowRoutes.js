@@ -3,7 +3,7 @@ import { body, param } from 'express-validator';
 import * as controller from '../controllers/ticketWorkflowController.js';
 import { authenticate } from '../middlewares/auth.js';
 import { validate } from '../middlewares/validate.js';
-import { PRIORITIES, STATUSES } from '../models/index.js';
+import { PRIORITIES, SATISFACTION_MAX, SATISFACTION_MIN, STATUSES } from '../models/index.js';
 
 /**
  * US05 — cycle de vie d'un ticket (+ US12 : priorité). Monté sur /api/tickets, dans un fichier à part
@@ -52,6 +52,22 @@ router.patch(
     .withMessage(`Priorité invalide (valeurs possibles : ${PRIORITIES.join(', ')})`),
   validate,
   controller.changePriority,
+);
+
+// US19 — note de satisfaction du demandeur (ticket fermé, une seule fois)
+router.post(
+  '/:id/satisfaction',
+  authenticate,
+  idRule,
+  body('rating')
+    .custom((v) => Number.isInteger(v) && v >= SATISFACTION_MIN && v <= SATISFACTION_MAX)
+    .withMessage(`La note doit être un entier de ${SATISFACTION_MIN} à ${SATISFACTION_MAX}`),
+  body('comment')
+    .optional({ values: 'null' })
+    .custom((v) => typeof v === 'string' && v.length <= 500)
+    .withMessage('Le commentaire ne doit pas dépasser 500 caractères'),
+  validate,
+  controller.rate,
 );
 
 export default router;

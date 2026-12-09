@@ -93,6 +93,7 @@ export async function getOverview({ period } = {}) {
           { createdAt: { $gte: from } },
           { resolvedAt: { $gte: from } },
           { status: { $in: ACTIVE_STATUSES } },
+          { 'satisfaction.at': { $gte: from } }, // US19 — notes données sur la période
         ],
       },
     },
@@ -119,6 +120,11 @@ export async function getOverview({ period } = {}) {
               },
             },
           },
+        ],
+        // US19 — notes de satisfaction données sur la période, par valeur (1 à 5)
+        satisfaction: [
+          { $match: { 'satisfaction.at': { $gte: from } } },
+          { $group: { _id: '$satisfaction.rating', count: { $sum: 1 } } },
         ],
         // US22 — tickets évités : chaque rattachement (« Je suis aussi impacté ») sur la période
         // remplace un doublon qui aurait été déclaré. Un incident de masse atteint le seuil.
@@ -232,6 +238,7 @@ export async function getOverview({ period } = {}) {
       ? omitId(facets.totals[0])
       : { created: 0, resolved: 0, backlog: 0, unassigned: 0 },
     incidents: facets.incidents[0] ? omitId(facets.incidents[0]) : { avoided: 0, massIncidents: 0 },
+    satisfaction: satisfactionSummary(facets.satisfaction),
     byStatus: counts(facets.byStatus),
     byCategory: facets.byCategory.map((g) => ({ category: g._id, count: g.count })),
     byPriority: counts(facets.byPriority),
@@ -249,6 +256,23 @@ export async function getOverview({ period } = {}) {
       waiting_user: w.byStatus.waiting_user ?? 0,
       total: w.total,
     })),
+  };
+}
+
+/**
+ * US19 — { average, count, satisfiedRate, distribution: { 1..5 } } ; average et satisfiedRate
+ * (part des notes 4 et 5, en %) valent null sans aucune note.
+ */
+function satisfactionSummary(groups) {
+  const distribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  for (const g of groups) distribution[g._id] = g.count;
+  const count = groups.reduce((n, g) => n + g.count, 0);
+  const sum = groups.reduce((n, g) => n + g._id * g.count, 0);
+  return {
+    average: count ? round(sum / count) : null,
+    count,
+    satisfiedRate: count ? Math.round(((distribution[4] + distribution[5]) / count) * 100) : null,
+    distribution,
   };
 }
 

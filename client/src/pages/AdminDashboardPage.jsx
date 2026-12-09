@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CircleAlert, CircleCheckBig, Clock3, Hourglass, Inbox, Layers } from 'lucide-react';
 import { useSearchParams } from 'react-router';
 import { getOverview } from '../api/stats.js';
+import StarRating from '../components/satisfaction/StarRating.jsx';
 import BarList from '../components/stats/BarList.jsx';
 import TimelineChart from '../components/stats/TimelineChart.jsx';
 import WorkloadChart from '../components/stats/WorkloadChart.jsx';
@@ -202,6 +203,35 @@ export default function AdminDashboardPage() {
               {formatDuration(data.firstResponse.medianHours)} (médiane), moyenne{' '}
               {formatDuration(data.firstResponse.avgHours)}.
             </p>
+          </Card>
+
+          {/* US19 — satisfaction des demandeurs (notes données sur la période) */}
+          <Card className="bento-full" title="Satisfaction des demandeurs">
+            {data.satisfaction.count === 0 ? (
+              <p className="chart-empty">Aucune note sur la période.</p>
+            ) : (
+              <div className="satisfaction-stats">
+                <div className="satisfaction-score">
+                  <span className="stat-value">
+                    {data.satisfaction.average.toLocaleString('fr-FR')}
+                    <span className="satisfaction-max"> / 5</span>
+                  </span>
+                  <StarRating value={Math.round(data.satisfaction.average)} size={18} />
+                  <span className="stat-hint">
+                    {data.satisfaction.count} avis · {data.satisfaction.satisfiedRate} % satisfaits
+                    (4 ou 5)
+                  </span>
+                </div>
+                <BarList
+                  label="Répartition des notes de satisfaction"
+                  items={[5, 4, 3, 2, 1].map((n) => ({
+                    key: String(n),
+                    label: `${n} étoile${n > 1 ? 's' : ''}`,
+                    value: data.satisfaction.distribution[n],
+                  }))}
+                />
+              </div>
+            )}
           </Card>
         </div>
       )}

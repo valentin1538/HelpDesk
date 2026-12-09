@@ -99,6 +99,18 @@ const ticketSchema = new mongoose.Schema(
     impacted: { type: [impactedSchema], default: [] },
     // Dénormalisé (= impacted.length) : tri / filtre des incidents groupés et statistiques sans $size
     impactCount: { type: Number, default: 0, min: 0 },
+    // US19 — note du demandeur après la clôture (une seule fois) ; absente tant qu'il n'a pas noté
+    satisfaction: {
+      type: new mongoose.Schema(
+        {
+          rating: { type: Number, required: true, min: 1, max: 5 },
+          comment: { type: String, trim: true, maxlength: 500 },
+          at: { type: Date, required: true },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     incident: { type: incidentSchema, default: null },
     // Dates dérivées, stockées pour simplifier les statistiques (délais de prise en charge / résolution)
     firstResponseAt: { type: Date, default: null },
