@@ -27,10 +27,17 @@ export default function MassIncidentsPanel() {
     }
   }, []);
 
+  // chargement initial (ignoré si le composant est démonté avant la réponse)
   useEffect(() => {
-    load();
-    return () => clearTimeout(timer.current);
-  }, [load]);
+    let alive = true;
+    listMassIncidents()
+      .then((result) => alive && setData(result))
+      .catch(() => {});
+    return () => {
+      alive = false;
+      clearTimeout(timer.current);
+    };
+  }, []);
 
   const scheduleReload = () => {
     clearTimeout(timer.current);

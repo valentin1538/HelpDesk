@@ -205,19 +205,19 @@ Edoardo prend deux éléments **non bloquants**, sur lesquels personne n'attend 
 
 **Rappels (rétrospective du Sprint 2)** : une PR par élément, **vers `develop`**, poussée avant d'annoncer la tâche terminée ; `npm run format` (configuration du projet) avant chaque commit ; mise à jour de la collection Postman avec chaque route ; vérification dans le navigateur pour chaque rôle concerné. Fin de sprint : audit puis version `develop` → `main` (merge commit).
 
-### Bilan du Sprint 3 (08/12) — 🔄 en cours de clôture
+### Bilan du Sprint 3 (08/12, clos le 09/12) — ✅ clos
 
-| Élément                                       | Responsable | Pts | État                                 |
-| --------------------------------------------- | ----------- | --- | ------------------------------------ |
-| US04 — File du support                        | Valentin    | 5   | ✅ PR #58                            |
-| US03 — Mes tickets                            | Valentin    | 3   | ✅ PR #58                            |
-| US11 — Assignation par l'admin                | Valentin    | 2   | ✅ PR #59                            |
-| US12 — Historique (changement de priorité)    | Valentin    | 2   | ✅ PR #60                            |
-| TECH-18 — Rapport IA + audit de fin de sprint | Valentin    | 1   | ✅ PR TECH-18                        |
-| US14 — Gestion des utilisateurs               | Edoardo     | 3   | 🔄 en cours (guide testé transmis)   |
-| TECH-17 — Intégration continue                | Edoardo     | 2   | ⏳ après US14 (guide testé transmis) |
+| Élément                                       | Responsable | Pts | État                                  |
+| --------------------------------------------- | ----------- | --- | ------------------------------------- |
+| US04 — File du support                        | Valentin    | 5   | ✅ PR #58                             |
+| US03 — Mes tickets                            | Valentin    | 3   | ✅ PR #58                             |
+| US11 — Assignation par l'admin                | Valentin    | 2   | ✅ PR #59                             |
+| US12 — Historique (changement de priorité)    | Valentin    | 2   | ✅ PR #60                             |
+| TECH-18 — Rapport IA + audit de fin de sprint | Valentin    | 1   | ✅ PR TECH-18                         |
+| US14 — Gestion des utilisateurs               | Edoardo     | 3   | ✅ PR #64 (relue, 08/12)              |
+| TECH-17 — Intégration continue                | Edoardo     | 2   | ✅ PR #70 (09/12, livrée au Sprint 5) |
 
-**Vélocité :** 13 pts livrés sur 18 prévus à la date du bilan (Valentin : 13 / 13). Les 5 pts d'Edoardo ne bloquent aucun autre élément. Le sprint sera clos, puis la version `develop` → `main` publiée, une fois US14 et TECH-17 mergées.
+**Vélocité :** 13 pts livrés sur 18 prévus à la date du bilan (Valentin : 13 / 13). Les 5 pts d'Edoardo ne bloquaient aucun autre élément : US14 a été mergée le 08/12 (avec la version v0.4) et TECH-17 le 09/12, au Sprint 5. **18 / 18 pts livrés au total.**
 
 **Audit de fin de sprint** (relecture du code fusionné, tests automatiques, parcours par rôle) :
 
@@ -259,6 +259,25 @@ Edoardo prend deux éléments **non bloquants**, sur lesquels personne n'attend 
 
 **Différenciation retenue :** US22 — détection d'incident de masse en temps réel (cf. [cadrage](01-dossier-cadrage.md)), planifiée au Sprint 5 une fois le MVP complet. Les rooms et événements du Sprint 4 sont conçus pour l'accueillir (bandeau diffusé à tous, regroupement poussé à la room `staff`).
 
+### Bilan du Sprint 4 (08/12) — ✅ clos
+
+| Élément                                    | Responsable | Pts | État                      |
+| ------------------------------------------ | ----------- | --- | ------------------------- |
+| US07 — Temps réel sur le ticket ouvert     | Valentin    | 5   | ✅ PR #63                 |
+| US08 — Nouveau ticket en direct            | Valentin    | 3   | ✅ PR #63                 |
+| US15 — Centre de notifications             | Valentin    | 3   | ✅ PR #65                 |
+| US10 — Tableau de bord statistique         | Valentin    | 5   | ✅ PR #66                 |
+| US22 — Incident de masse (différenciation) | Valentin    | 8   | ✅ PR #67 (avancée du S5) |
+| Version v0.4 `develop` → `main`            | Valentin    | —   | ✅ PR #68                 |
+
+**Vélocité :** 24 pts livrés pour 16 prévus : US22, prévue au Sprint 5, a été avancée car le MVP était complet en milieu de journée. Les deux exigences techniques de l'énoncé (temps réel, Aggregation Pipeline) sont couvertes.
+
+**Rétrospective**
+
+- ➕ Les rooms Socket.io pensées dès US07 ont accueilli US15 et US22 sans refonte. Une règle simple, « le socket ne fait que pousser, REST valide et écrit », a évité toute logique métier en double.
+- ➖ Edoardo est resté sur ses éléments du Sprint 3 : tout le Sprint 4 a reposé sur une seule personne.
+- 🔁 Faire relire chaque PR par l'autre membre, même quand il ne code pas l'élément.
+
 ## Sprint 5 — Qualité, docs & soutenance
 
 **Objectif :** livrer et savoir défendre.
@@ -270,6 +289,63 @@ Edoardo prend deux éléments **non bloquants**, sur lesquels personne n'attend 
 | Pilotage de la répétition de soutenance                           | Données de démo réalistes (seed) avec Valentin   |
 
 **Ensemble :** répétition de la démo de 10 min + session de questions croisées. Valentin interroge Edoardo sur le back, Edoardo interroge Valentin sur le front.
+
+### Déroulé réel du Sprint 5 (09/12)
+
+Le MVP et la différenciation étant livrés, le sprint a servi à **corriger ce que la revue a relevé** et à livrer trois US « could » courtes. US17 et US18, plus longues et qui demandent des décisions métier, passent au Sprint 6.
+
+### Bilan du Sprint 5 (09/12) — ✅ clos
+
+| Élément                                               | Responsable                 | Pts | État      |
+| ----------------------------------------------------- | --------------------------- | --- | --------- |
+| Correction des avis `npm audit` (`ws`, `minimatch`)   | Valentin                    | —   | ✅ PR #69 |
+| Retouches de la revue (voir ci-dessous)               | Valentin                    | —   | ✅ PR #71 |
+| TECH-17 — Intégration continue (reportée du Sprint 3) | Edoardo, relue par Valentin | 2   | ✅ PR #70 |
+| US16 — Indicateur « en train d'écrire… »              | Valentin                    | 1   | ✅ PR #72 |
+| US19 — Note de satisfaction à la clôture              | Valentin                    | 2   | ✅ PR #73 |
+| US20 — Recherche plein texte                          | Valentin                    | 2   | ✅ PR #74 |
+| Audit, rapport IA, version v0.5 `develop` → `main`    | Valentin                    | 1   | ✅        |
+
+**Retouches de la revue (#71)** : palette de commandes (Ctrl/⌘ + K ou J), tableau de la file qui replie ses colonnes au lieu de déborder, barre de défilement discrète, guide de style réservé au développement, libellés distincts pour le demandeur et le support, **note de résolution obligatoire** (RG11), **assignation par un technicien** d'un ticket libre ou du sien (RG12), **mot de passe de l'admin redemandé** pour promouvoir un admin (RG13), **mot de passe oublié** par email (Mailpit en local), **filtres enregistrés** dans la barre latérale, espacements des cartes.
+
+**Relecture de TECH-17 (#70)** : le travail d'Edoardo était bon (jobs qualité + API avec MongoDB 8, seed, Newman, badge). Ajouts avant le merge : permissions minimales (`contents: read`), étape de lint client + serveur (script `npm run lint` à la racine), étape de tests temps réel ; base de la PR remise sur `develop`.
+
+**Vélocité :** 8 pts chiffrés livrés, plus les retouches de la revue (non chiffrées, l'équivalent d'une grosse US).
+
+**Audit de fin de sprint** (`develop`, base neuve) :
+
+- Prettier, lint client + serveur (**0 avertissement**), build ✅ · `npm audit` : **0 vulnérabilité**.
+- **Collection Postman complète : 185 requêtes, 532 assertions, 0 échec**, avec le seed simple et avec `--history`.
+- `npm run test:realtime` : **40 contrôles ✅**.
+- Seed : 7 utilisateurs · 19 tickets · 22 commentaires · 34 notifications (169 tickets et 108 notes de satisfaction avec `--history`).
+- **6 contrôles de cohérence des données ✅** : rang de priorité = priorité ; statut = dernier changement de l'historique ; note de satisfaction seulement sur un ticket fermé et donnée par son demandeur ; ticket résolu ou fermé ⇒ note de résolution ; numéros `HD-XXXX` sans trou.
+- **Corrigé pendant l'audit** : les 2 avertissements de lint d'US22 (bandeau et panneau des incidents). Le chargement initial ignore maintenant une réponse arrivée après la fermeture du composant.
+
+**Rétrospective**
+
+- ➕ La revue faite par le chef de projet sur l'application réelle a relevé des défauts que les tests ne voyaient pas (débordement du tableau, libellés ambigus, promotion admin trop facile).
+- ➕ Chaque PR a été testée sur une base jetable (Postman, temps réel, navigateur par rôle) avant d'être proposée.
+- ➖ Trois PR ouvertes en parallèle ont touché la collection Postman : conflit sur la dernière fusionnée.
+- ➖ Le planning et le rapport IA n'avaient pas été mis à jour au fil des Sprints 4 et 5 : rattrapage à la clôture.
+- 🔁 Mettre à jour le bilan **dans la PR qui clôt chaque élément**, pas à la fin.
+
+## Sprint 6 — Clôture du projet (2 matinées)
+
+**Objectif :** livrer les deux dernières US, figer la version finale et préparer la soutenance.
+
+| Élément                                                                                       | Pts | Proposition de responsable |
+| --------------------------------------------------------------------------------------------- | --- | -------------------------- |
+| US18 — SLA par priorité : délais cibles, tickets en retard mis en évidence dans la file       | 3   | Valentin                   |
+| US17 — Pièces jointes : upload d'images (taille et type contrôlés), affichage, droits d'accès | 5   | Valentin                   |
+| Test de bout en bout du scénario de démo, sur chaque rôle                                     | —   | Edoardo                    |
+| Rapport IA final, version **v1.0** `develop` → `main`, répétition de la soutenance            | —   | Valentin + Edoardo         |
+
+**Décisions à prendre au sprint planning :**
+
+- US18 : délai cible par priorité (proposition : Critique 4 h, Haute 8 h, Moyenne 24 h, Basse 72 h) ; le délai est-il suspendu pendant « En attente » du demandeur ?
+- US17 : stockage des fichiers (volume Docker ou GridFS) ; taille maximale et types acceptés.
+
+US18 d'abord : plus courte, elle n'a besoin d'aucune nouvelle dépendance. US17 ajoute un envoi de fichiers et des contrôles d'accès à tester avec soin.
 
 ### Scénario de démo (brouillon)
 
