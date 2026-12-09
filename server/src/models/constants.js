@@ -37,6 +37,7 @@ export const HISTORY_ACTIONS = Object.freeze([
   'assigned',
   'incident_declared', // US22 — incident de masse annoncé à tous
   'incident_ended',
+  'satisfaction_rated', // US19 — note du demandeur après la clôture
 ]);
 
 export const NOTIFICATION_TYPES = Object.freeze([
@@ -45,7 +46,12 @@ export const NOTIFICATION_TYPES = Object.freeze([
   'status_changed',
   'new_comment',
   'incident_declared', // US22 — personnes concernées par un incident de masse
+  'satisfaction_rated', // US19 — le technicien assigné reçoit la note du demandeur
 ]);
+
+/** US19 — note de satisfaction : 1 (très insatisfait) à 5 (très satisfait). */
+export const SATISFACTION_MIN = 1;
+export const SATISFACTION_MAX = 5;
 
 /** Statuts « à traiter » : ceux qui demandent encore une action du support. */
 export const ACTIVE_STATUSES = Object.freeze(['open', 'in_progress', 'waiting_user']);

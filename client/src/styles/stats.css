@@ -292,3 +292,26 @@
   color: var(--color-text-tertiary);
   font-weight: var(--weight-regular);
 }
+
+/* US19 — satisfaction : note moyenne à gauche, répartition à droite */
+.satisfaction-stats {
+  display: grid;
+  grid-template-columns: minmax(180px, 240px) 1fr;
+  gap: var(--space-8);
+  align-items: center;
+}
+.satisfaction-score {
+  display: grid;
+  gap: var(--space-2);
+}
+.satisfaction-max {
+  color: var(--color-text-tertiary);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-medium);
+}
+@media (max-width: 700px) {
+  .satisfaction-stats {
+    grid-template-columns: 1fr;
+    gap: var(--space-5);
+  }
+}

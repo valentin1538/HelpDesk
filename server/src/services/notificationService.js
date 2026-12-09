@@ -111,6 +111,20 @@ export function notifyComment(ticket, comment, actor) {
   );
 }
 
+/** US19 — le technicien qui a traité le ticket reçoit la note du demandeur. */
+export function notifySatisfaction(ticket, actor) {
+  const { rating } = ticket.satisfaction;
+  return notify(
+    [idOf(ticket.assignedTo)],
+    {
+      type: 'satisfaction_rated',
+      ticket,
+      message: `${actor.firstName} a noté ${ticketLabel(ticket)} : ${rating}/5`,
+    },
+    actor,
+  );
+}
+
 /** US22 — incident de masse annoncé : le demandeur et toutes les personnes rattachées. */
 export function notifyIncidentDeclared(ticket, actor) {
   return notify(

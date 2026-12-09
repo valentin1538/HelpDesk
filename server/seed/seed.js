@@ -32,6 +32,10 @@ const RESOLUTION_NOTES = {
   other: 'Demande traitée et vérifiée avec l’utilisateur.',
 };
 
+// US19 — notes des tickets fermés générés : surtout satisfaits, quelques déçus
+const RATINGS = [5, 4, 5, 5, 3, 4, 5, 2, 4, 5];
+let ratedCount = 0;
+
 const HOUR = 3600 * 1000;
 const DAY = 24 * HOUR;
 const reset = process.argv.includes('--reset');
@@ -144,6 +148,18 @@ async function main() {
       if (step.status === 'resolved') ticket.resolvedAt = at;
       if (from === 'resolved' && step.status === 'in_progress') ticket.resolvedAt = null;
       if (step.status === 'closed') ticket.closedAt = at;
+      // US19 — le demandeur note la plupart des tickets qu'il ferme lui-même (8 sur 10)
+      if (step.status === 'closed' && step.by === scenario.by && ratedCount++ % 5 !== 4) {
+        const rating = step.rating ?? RATINGS[ratedCount % RATINGS.length];
+        const ratedAt = new Date(Math.min(at.getTime() + 10 * 60 * 1000, now - 60 * 1000));
+        ticket.satisfaction = { rating, at: ratedAt };
+        ticket.history.push({
+          action: 'satisfaction_rated',
+          to: String(rating),
+          by: actor._id,
+          at: ratedAt,
+        });
+      }
       if (step.by !== scenario.by && ['resolved', 'waiting_user'].includes(step.status)) {
         notifications.push({
           recipient: author._id,

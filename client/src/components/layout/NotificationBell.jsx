@@ -7,6 +7,7 @@ import {
   Inbox,
   Megaphone,
   MessageSquare,
+  Star,
   UserCheck,
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router';
@@ -21,6 +22,7 @@ const TYPE_ICONS = {
   status_changed: CircleDot,
   new_comment: MessageSquare,
   incident_declared: Megaphone, // US22
+  satisfaction_rated: Star, // US19
 };
 
 const TOAST_TITLES = {
@@ -28,6 +30,7 @@ const TOAST_TITLES = {
   status_changed: 'Statut mis à jour',
   new_comment: 'Nouveau message',
   incident_declared: 'Incident en cours',
+  satisfaction_rated: 'Nouvelle note',
 };
 
 const FILTERS = [

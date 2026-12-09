@@ -10,6 +10,7 @@ import {
 import { Link, useLocation, useParams } from 'react-router';
 import { assignTicket, changePriority, changeStatus, getTicket } from '../api/tickets.js';
 import IncidentCard from '../components/incidents/IncidentCard.jsx';
+import SatisfactionCard from '../components/satisfaction/SatisfactionCard.jsx';
 import AssigneeSelect from '../components/tickets/AssigneeSelect.jsx';
 import CommentThread from '../components/tickets/CommentThread.jsx';
 import ResolveForm from '../components/tickets/ResolveForm.jsx';
@@ -233,6 +234,9 @@ export default function TicketDetailPage() {
               <p className="ticket-description">{ticket.resolution.note}</p>
             </Card>
           )}
+
+          {/* US19 — note du demandeur à la clôture (ou rappel de la note donnée) */}
+          <SatisfactionCard ticket={ticket} user={user} onRated={updateTicket} />
 
           <Card title="Discussion">
             <CommentThread key={`${ticket._id}#${syncKey}`} ticket={ticket} readOnly={follower} />
