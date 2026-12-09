@@ -27,7 +27,8 @@ export default function TicketFilters({ list, showAssignee = false, staff = [] }
         <input
           className="input"
           type="search"
-          placeholder="Référence (HD-0042) ou titre…"
+          placeholder="Référence (HD-0042) ou mots-clés…"
+          title="Recherche dans la référence, le titre et la description (tous les mots)"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />

@@ -72,6 +72,10 @@
     {
       "key": "userViewId",
       "value": ""
+    },
+    {
+      "key": "searchTicketId",
+      "value": ""
     }
   ],
   "event": [
@@ -7166,6 +7170,429 @@
                   "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
                   "});",
                   "pm.test('Erreur sur password', () => pm.expect(pm.response.json().error.details).to.have.property('password'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "16 — Recherche plein texte (US20)",
+      "description": "Recherche par mots-clés dans le titre et la description (index texte français : pluriels, accents, casse) ; tous les mots doivent apparaître ; début de mot accepté dans le titre ; extrait de description quand le titre ne contient pas la recherche ; RG1 conservée.",
+      "item": [
+        {
+          "name": "Préparation — ticket au vocabulaire distinctif",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Partage comptable inaccessible\",\n  \"description\": \"Le lecteur réseau de la comptabilité affiche une erreur de certificat expiré à chaque ouverture de session.\",\n  \"category\": \"network\",\n  \"priority\": \"medium\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('searchTicketId', pm.response.json().ticket._id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mot de la description → trouvé, avec extrait",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?q=certificat",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets?q=certificat"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { tickets } = pm.response.json();",
+                  "const hit = tickets.find((t) => t._id === pm.collectionVariables.get('searchTicketId'));",
+                  "pm.test('200 + ticket trouvé', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(hit, 'ticket de recherche').to.exist;",
+                  "});",
+                  "pm.test('Jamais la description entière dans une liste', () => {",
+                  "  tickets.forEach((t) => pm.expect(t).to.not.have.property('description'));",
+                  "});",
+                  "pm.test('Extrait de la description autour du mot', () => {",
+                  "  pm.expect(hit.excerpt).to.include('certificat');",
+                  "  pm.expect(hit.excerpt.length).to.be.below(160);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pluriel (racinisation) → trouvé",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?q=certificats",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets?q=certificats"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { tickets } = pm.response.json();",
+                  "const hit = tickets.find((t) => t._id === pm.collectionVariables.get('searchTicketId'));",
+                  "pm.test('200 + ticket trouvé', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(hit, 'ticket de recherche').to.exist;",
+                  "});",
+                  "pm.test('Jamais la description entière dans une liste', () => {",
+                  "  tickets.forEach((t) => pm.expect(t).to.not.have.property('description'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sans accents ni casse → trouvé",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?q=RESEAU%20comptabilite",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets?q=RESEAU%20comptabilite"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { tickets } = pm.response.json();",
+                  "const hit = tickets.find((t) => t._id === pm.collectionVariables.get('searchTicketId'));",
+                  "pm.test('200 + ticket trouvé', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(hit, 'ticket de recherche').to.exist;",
+                  "});",
+                  "pm.test('Jamais la description entière dans une liste', () => {",
+                  "  tickets.forEach((t) => pm.expect(t).to.not.have.property('description'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Tous les mots requis → trouvé",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?q=certificat%20expir%C3%A9",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets?q=certificat%20expir%C3%A9"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { tickets } = pm.response.json();",
+                  "const hit = tickets.find((t) => t._id === pm.collectionVariables.get('searchTicketId'));",
+                  "pm.test('200 + ticket trouvé', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(hit, 'ticket de recherche').to.exist;",
+                  "});",
+                  "pm.test('Jamais la description entière dans une liste', () => {",
+                  "  tickets.forEach((t) => pm.expect(t).to.not.have.property('description'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Un mot absent → non trouvé (ET)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?q=certificat%20imprimante",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets?q=certificat%20imprimante"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { tickets } = pm.response.json();",
+                  "const hit = tickets.find((t) => t._id === pm.collectionVariables.get('searchTicketId'));",
+                  "pm.test('200 + ticket absent', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(hit, 'ticket de recherche').to.not.exist;",
+                  "});",
+                  "pm.test('Jamais la description entière dans une liste', () => {",
+                  "  tickets.forEach((t) => pm.expect(t).to.not.have.property('description'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Début de mot dans le titre → trouvé, sans extrait",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?q=partag",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets?q=partag"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { tickets } = pm.response.json();",
+                  "const hit = tickets.find((t) => t._id === pm.collectionVariables.get('searchTicketId'));",
+                  "pm.test('200 + ticket trouvé', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(hit, 'ticket de recherche').to.exist;",
+                  "});",
+                  "pm.test('Jamais la description entière dans une liste', () => {",
+                  "  tickets.forEach((t) => pm.expect(t).to.not.have.property('description'));",
+                  "});",
+                  "pm.test('Titre suffisant : pas d’extrait', () => pm.expect(hit).to.not.have.property('excerpt'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Demandeur — retrouve son ticket",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?q=certificat",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets?q=certificat"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { tickets } = pm.response.json();",
+                  "const hit = tickets.find((t) => t._id === pm.collectionVariables.get('searchTicketId'));",
+                  "pm.test('200 + ticket trouvé', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(hit, 'ticket de recherche').to.exist;",
+                  "});",
+                  "pm.test('Jamais la description entière dans une liste', () => {",
+                  "  tickets.forEach((t) => pm.expect(t).to.not.have.property('description'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Autre collaborateur — rien (RG1)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?q=certificat",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets?q=certificat"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { tickets } = pm.response.json();",
+                  "const hit = tickets.find((t) => t._id === pm.collectionVariables.get('searchTicketId'));",
+                  "pm.test('200 + ticket absent', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(hit, 'ticket de recherche').to.not.exist;",
+                  "});",
+                  "pm.test('Jamais la description entière dans une liste', () => {",
+                  "  tickets.forEach((t) => pm.expect(t).to.not.have.property('description'));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mot inconnu → liste vide",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?q=zzqqxw",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets?q=zzqqxw"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + aucun résultat', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().pagination.total).to.eql(0);",
+                  "});"
                 ]
               }
             }

@@ -88,6 +88,8 @@ export default function TicketTable({
                 >
                   {ticket.title}
                 </Link>
+                {/* US20 — mot trouvé dans la description : extrait affiché sous le titre */}
+                {ticket.excerpt && <span className="list-cell-excerpt">{ticket.excerpt}</span>}
                 {/* Colonnes repliées (largeur réduite) : affichées ici, sous le titre */}
                 <span className="list-cell-meta">
                   {showRequester && (
