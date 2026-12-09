@@ -14,9 +14,9 @@ export async function getTicket(id) {
   return data;
 }
 
-// US05 — PATCH /api/tickets/:id/status → { ticket }
-export async function changeStatus(id, status) {
-  const { data } = await http.patch(`/tickets/${id}/status`, { status });
+// US05 — PATCH /api/tickets/:id/status → { ticket }   (RG11 : `resolution` requise pour « resolved »)
+export async function changeStatus(id, status, resolution) {
+  const { data } = await http.patch(`/tickets/${id}/status`, { status, resolution });
   return data.ticket;
 }
 

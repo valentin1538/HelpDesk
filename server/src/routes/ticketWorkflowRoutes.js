@@ -21,6 +21,10 @@ router.patch(
   body('status')
     .isIn(STATUSES)
     .withMessage(`Statut invalide (valeurs possibles : ${STATUSES.join(', ')})`),
+  body('resolution')
+    .optional({ values: 'null' })
+    .custom((v) => typeof v === 'string' && v.length <= 2000)
+    .withMessage('La note de résolution ne doit pas dépasser 2000 caractères'),
   validate,
   controller.changeStatus,
 );

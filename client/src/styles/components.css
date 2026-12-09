@@ -701,6 +701,10 @@
 .ticket-aside {
   position: sticky;
   top: calc(var(--topbar-height) + var(--space-6));
+  display: grid;
+  gap: var(
+    --space-5
+  ); /* cartes empilées (incident de masse, gestion) : même respiration que la colonne principale */
 }
 .ticket-header-meta {
   display: flex;
@@ -1111,4 +1115,90 @@ a.toast-body:hover strong {
   .col-wide {
     display: none;
   }
+}
+
+/* =====================================================================
+   RG11 — Résolution d'un ticket (note obligatoire)
+   ===================================================================== */
+.resolve-form {
+  display: grid;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--color-border);
+}
+.resolve-form-actions {
+  display: grid;
+  gap: var(--space-2);
+}
+.resolution-card {
+  border-color: color-mix(in srgb, var(--color-success-text) 30%, var(--color-border));
+}
+.resolution-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  color: var(--color-success-text);
+}
+.resolution-head h2 {
+  margin: 0;
+  color: var(--color-text);
+  font-size: var(--text-base);
+}
+.resolution-head .text-secondary {
+  font-size: var(--text-sm);
+}
+.history-note {
+  margin: var(--space-1) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 2px solid var(--color-success-text);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--color-surface-hover);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}
+
+/* =====================================================================
+   Boîte de dialogue (<dialog> natif) — confirmation d'action sensible
+   ===================================================================== */
+.dialog {
+  width: min(440px, calc(100% - 2 * var(--space-4)));
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+  color: var(--color-text);
+}
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(2px);
+}
+.dialog-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-bottom: var(--space-4);
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+}
+.dialog-title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+.dialog-text {
+  margin: 0 0 var(--space-5);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
 }

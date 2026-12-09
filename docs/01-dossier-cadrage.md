@@ -161,6 +161,9 @@ Le backlog contient aussi **15 tâches techniques** (`TECH-01` → `TECH-15`, la
 - **RG8** — Un compte désactivé ne peut plus se connecter.
 - **RG9** (US22) — Pendant la saisie d'un ticket, un collaborateur peut voir les incidents **similaires** d'autres personnes : exception encadrée à RG1, limitée au **titre**, à la **catégorie** et au **nombre de signalements** (ni description, ni demandeur), aux tickets à traiter des 7 derniers jours, hors demandes d'accès (personnelles), sauf incident annoncé par le support.
 - **RG10** (US22) — Une personne rattachée à un incident (« Je suis aussi impacté ») le **suit en lecture seule** (détail, fil public, notifications) mais n'agit pas dessus : ni message, ni fermeture, ni réouverture.
+- **RG11** (revue Sprint 5) — Passer un ticket à « Résolu » exige une **note de résolution** (10 caractères au moins) : elle explique au demandeur ce qui a été fait (affichée sur le ticket et dans sa notification) et reste dans l'historique, même si le ticket est rouvert.
+- **RG12** (revue Sprint 5) — Un technicien peut **prendre** un ticket libre, et **attribuer** un ticket libre ou le sien à n'importe quel membre actif du support (répartition de la charge, passage de relais) ou le libérer. Il ne retire pas un ticket à un collègue : le collègue le lui passe, ou l'administrateur arbitre.
+- **RG13** (revue Sprint 5) — Nommer un **administrateur** demande à l'admin de confirmer avec **son mot de passe** (une session laissée ouverte ne suffit pas à donner tous les droits).
 
 ---
 

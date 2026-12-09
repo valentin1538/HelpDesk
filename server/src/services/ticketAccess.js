@@ -38,6 +38,7 @@ export function populateTicket(ticket) {
     { path: 'createdBy', select: USER_PUBLIC_FIELDS },
     { path: 'assignedTo', select: USER_PUBLIC_FIELDS },
     { path: 'history.by', select: 'firstName lastName role' },
+    { path: 'resolution.by', select: 'firstName lastName role' },
   ]);
 }
 

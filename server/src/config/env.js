@@ -18,6 +18,9 @@ export const env = Object.freeze({
   jwtSecret: process.env.JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
+  // Mot de passe oublié : serveur SMTP (Docker : Mailpit, cf. compose.yaml). Vide → lien écrit dans la console.
+  smtpUrl: process.env.SMTP_URL || '',
+  mailFrom: process.env.MAIL_FROM || 'Opale <no-reply@opale.local>',
   dnsServers: process.env.DNS_SERVERS
     ? process.env.DNS_SERVERS.split(',').map((s) => s.trim())
     : [],

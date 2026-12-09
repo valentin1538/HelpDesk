@@ -59,6 +59,7 @@ export default function TicketHistory({ history, people }) {
           <Avatar firstName={entry.by?.firstName} lastName={entry.by?.lastName} size={28} />
           <div className="history-content">
             <p className="history-text">{describe(entry, people)}</p>
+            {entry.note && <blockquote className="history-note">{entry.note}</blockquote>}
             <time className="history-time" dateTime={entry.at} title={formatDateTime(entry.at)}>
               {formatRelative(entry.at)}
             </time>

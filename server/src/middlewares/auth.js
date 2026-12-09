@@ -28,9 +28,13 @@ export async function authenticate(req, res, next) {
     );
   }
 
-  const user = await User.findById(payload.sub);
+  const user = await User.findById(payload.sub).select('+passwordChangedAt');
   if (!user || !user.isActive) {
     throw AppError.unauthorized('Compte introuvable ou désactivé');
+  }
+  // Mot de passe réinitialisé depuis l'ouverture de cette session : elle n'est plus valable
+  if (user.passwordChangedAt && payload.iat < Math.floor(user.passwordChangedAt / 1000)) {
+    throw new AppError(401, 'TOKEN_EXPIRED', 'Mot de passe modifié, reconnectez-vous');
   }
 
   req.user = user;
