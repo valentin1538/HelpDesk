@@ -4,6 +4,8 @@
 
 _Le support IT, tout en clarté._
 
+[![CI](https://github.com/valentin1538/HelpDesk/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/valentin1538/HelpDesk/actions/workflows/ci.yml)
+
 Application web de ticketing : déclaration et suivi d'incidents, échanges utilisateur ↔ support en temps réel, tableau de bord statistique.
 
 **Stack :** MongoDB · Mongoose · Express · React (Vite) · Node.js · Socket.io · Docker

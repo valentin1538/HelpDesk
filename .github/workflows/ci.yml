@@ -1,0 +1,73 @@
+# TECH-17 — Intégration continue : chaque pull request vers develop ou main est vérifiée.
+# La PR passe au rouge si le formatage, le lint, le build ou un test de l'API échoue.
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+# Une nouvelle poussée sur la même PR annule l'exécution précédente
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualite:
+    name: Formatage, lint et build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20 # même version que l'image Docker (node:20-alpine)
+          cache: npm
+      - run: npm ci
+      - name: Formatage (Prettier)
+        run: npm run format:check
+      - name: Lint du client (oxlint)
+        run: npm run lint -w client
+      - name: Build du client (Vite)
+        run: npm run build -w client
+
+  api:
+    name: Tests de l'API (Newman)
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:8
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      # Base jetable propre à la CI : jamais Atlas, aucun secret réel
+      MONGO_URI: mongodb://localhost:27017/helpdesk_ci
+      JWT_SECRET: secret-de-test-ci-uniquement
+      PORT: 5000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Comptes et tickets de démo (seed)
+        run: npm run seed
+      - name: Démarrer l'API
+        run: |
+          npm start -w server > api.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:5000/api/health && exit 0
+            sleep 2
+          done
+          echo "L'API n'a pas démarré"; cat api.log; exit 1
+      - name: Collection Postman (Newman)
+        run: npm run test:api
+      - name: Journal de l'API en cas d'échec
+        if: failure()
+        run: cat api.log
