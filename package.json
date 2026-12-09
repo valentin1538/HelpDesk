@@ -19,5 +19,9 @@
   "devDependencies": {
     "concurrently": "^9.2.5",
     "prettier": "^3.10.1"
+  },
+  "overrides": {
+    "ws": "^8.23.1",
+    "minimatch": "^11.0.12"
   }
 }
