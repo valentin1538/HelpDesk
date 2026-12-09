@@ -10,6 +10,7 @@ import { ROLE_LABELS } from '../../constants/labels.js';
 import { isStaff } from '../../constants/workflow.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { useSocketEvent } from '../../hooks/useSocket.js';
+import { typingLabel, useTyping } from '../../hooks/useTyping.js';
 import { formatDateTime, formatRelative, fullName } from '../../utils/format.js';
 
 const MAX_LENGTH = 5000;
@@ -67,6 +68,8 @@ export default function CommentThread({ ticket, readOnly = false }) {
   const [internal, setInternal] = useState(false);
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  // US16 — « en train d'écrire… »
+  const { typers, notifyTyping, stopTyping } = useTyping(ticket._id);
 
   // Ajoute un message s'il n'est pas déjà affiché : le sien arrive deux fois (réponse du POST + diffusion)
   const append = (comment) =>
@@ -130,6 +133,7 @@ export default function CommentThread({ ticket, readOnly = false }) {
     try {
       const comment = await addComment(ticket._id, { content, isInternal: internal });
       append(comment);
+      stopTyping();
       setContent('');
       setInternal(false);
     } catch (err) {
@@ -183,6 +187,19 @@ export default function CommentThread({ ticket, readOnly = false }) {
         </>
       )}
 
+      <p className="comment-typing" aria-live="polite">
+        {typers.length > 0 && (
+          <>
+            <span className="typing-dots" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+            </span>
+            {typingLabel(typers)}
+          </>
+        )}
+      </p>
+
       {closed ? (
         <p className="comment-closed">
           {supportView
@@ -211,6 +228,8 @@ export default function CommentThread({ ticket, readOnly = false }) {
             value={content}
             onChange={(event) => {
               setContent(event.target.value);
+              if (event.target.value.trim()) notifyTyping(staff && internal);
+              else stopTyping();
               if (error?.details?.content) setError(null);
             }}
             error={error?.details?.content}

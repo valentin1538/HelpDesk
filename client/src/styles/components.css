@@ -1202,3 +1202,50 @@ a.toast-body:hover strong {
   gap: var(--space-2);
   margin-top: var(--space-5);
 }
+
+/* =====================================================================
+   US16 — « en train d'écrire… »
+   ===================================================================== */
+.comment-typing {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 20px; /* place réservée : le formulaire ne saute pas quand l'indicateur apparaît */
+  margin: var(--space-2) 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-xs);
+}
+.typing-dots {
+  display: inline-flex;
+  gap: 3px;
+}
+.typing-dots span {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: typing-bounce 1.2s infinite ease-in-out;
+}
+.typing-dots span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.typing-dots span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes typing-bounce {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .typing-dots span {
+    animation: none;
+  }
+}
