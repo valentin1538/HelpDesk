@@ -789,6 +789,8 @@ Ticket.aggregate([
 
 **Index** : `explain()` sur la base de démonstration (`--history`, ~170 tickets) : le `$or` est servi par **trois `IXSCAN`** (`createdAt`, `resolvedAt`, `status`), aucun `COLLSCAN`. Un index **partiel** sur `resolvedAt` (`$type: 'date'`) n'était pas retenu par le planificateur pour `resolvedAt ≥ from` : index complet.
 
+**Recherche plein texte (US20)** : le paramètre `q` des listes (`GET /tickets?q=`) cherche, en plus de la référence (`HD-0042`, `42`) et d'un début de mot dans le titre (`impri`), **chaque mot** dans le titre et la description. Pour chaque mot : requête `$text` sur l'index `ticket_text` (racinisation française : « certificats » trouve « certificat ») et motif sans accents (MongoDB racinise avant d'ôter les accents : « comptabilite » ne trouverait pas « comptabilité » sinon). Les identifiants sont intersectés (tous les mots requis), puis combinés au périmètre (RG1) par `$and`. Quand le titre ne contient pas la recherche, la réponse ajoute un `excerpt` (≈ 140 caractères de la description autour du mot) ; la description entière n'est jamais renvoyée dans une liste.
+
 **Tickets évités (US22)** : facette `incidents` du même `$facet` : `$unwind` des rattachements → ceux de la période → total (`avoided`, chaque rattachement remplace un doublon) et nombre d'incidents de masse (≥ 3 signalements). Affiché sous « Tickets déclarés ».
 
 **Temps réel** : la page se recharge (anti-rebond 1,5 s) à chaque `ticket:changed` de la room `staff` — les indicateurs suivent l'activité sans rechargement manuel.

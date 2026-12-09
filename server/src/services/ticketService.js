@@ -33,7 +33,79 @@ function scopeOf(user, onlyMine) {
   return onlyMine ? { createdBy: user._id } : {};
 }
 
-function buildFilter({ status, priority, category, assignedTo, createdBy, q }, user) {
+/** Texte sans accents ni majuscules (comparaisons tolérantes). */
+const fold = (text) =>
+  text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+
+/** US20 — mots de la recherche (2 lettres et plus), 6 au plus. */
+const searchWords = (search) =>
+  search
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word.length >= 2)
+    .slice(0, MAX_SEARCH_WORDS);
+const MAX_SEARCH_WORDS = 6;
+const MAX_TEXT_HITS = 2000;
+
+const ACCENTS = { a: 'aàâä', c: 'cç', e: 'eéèêë', i: 'iîï', o: 'oôö', u: 'uùûü', y: 'yÿ' };
+
+/** US20 — motif qui accepte un mot avec ou sans accents (« reseau » ↔ « réseau »). */
+const accentInsensitive = (word) =>
+  [...fold(word)].map((ch) => (ACCENTS[ch] ? `[${ACCENTS[ch]}]` : escapeRegex(ch))).join('');
+
+/**
+ * US20 — Recherche plein texte (index `ticket_text` : titre + description, racinisation française,
+ * sans accents ni casse). Chaque mot doit apparaître (ET) : une requête $text par mot, puis
+ * intersection — « imprimante bureau » ne renvoie pas tout ce qui parle d'imprimante.
+ * Renvoie les identifiants trouvés (null si aucun mot exploitable).
+ */
+async function fullTextIds(search) {
+  const words = searchWords(search);
+  if (words.length === 0) return null;
+  const perWord = await Promise.all(
+    words.map(async (word) => {
+      // $text (racinisation : « certificats » → « certificat ») + motif sans accents : MongoDB
+      // racinise avant d'ôter les accents, « comptabilite » ne trouverait pas « comptabilité »
+      const pattern = new RegExp(accentInsensitive(word), 'i');
+      const [stemmed, folded] = await Promise.all([
+        Ticket.find({ $text: { $search: word } })
+          .select('_id')
+          .limit(MAX_TEXT_HITS)
+          .lean(),
+        Ticket.find({ $or: [{ title: pattern }, { description: pattern }] })
+          .select('_id')
+          .limit(MAX_TEXT_HITS)
+          .lean(),
+      ]);
+      return [...stemmed, ...folded];
+    }),
+  );
+  const [first, ...rest] = perWord.map((docs) => new Set(docs.map((d) => String(d._id))));
+  return [...first].filter((id) => rest.every((set) => set.has(id)));
+}
+
+/**
+ * US20 — Extrait de la description autour du premier mot trouvé, quand le titre ne contient pas
+ * la recherche : l'agent comprend pourquoi le ticket est dans les résultats.
+ */
+function excerptFor(ticket, search) {
+  const words = searchWords(search).map((w) => fold(w).slice(0, 5)); // ~ radical : « réseaux » → « resea »
+  if (!ticket.description || words.length === 0) return undefined;
+  const title = fold(ticket.title);
+  if (words.every((w) => title.includes(w))) return undefined;
+  const text = ticket.description.replace(/\s+/g, ' ');
+  const folded = fold(text); // même longueur que le texte d'origine (accents retirés un à un)
+  const at = Math.min(...words.map((w) => folded.indexOf(w)).filter((i) => i >= 0));
+  if (!Number.isFinite(at)) return undefined;
+  // commence au début d'un mot (pas « …r réseau »)
+  const start = at > 50 ? text.indexOf(' ', at - 50) + 1 : 0;
+  const end = Math.min(text.length, at + 90);
+  return `${start > 0 ? '…' : ''}${text.slice(start, end).trim()}${end < text.length ? '…' : ''}`;
+}
+
+async function buildFilter({ status, priority, category, assignedTo, createdBy, q }, user) {
   const scope = scopeOf(user, createdBy === 'me');
   const filter = {};
 
@@ -52,10 +124,18 @@ function buildFilter({ status, priority, category, assignedTo, createdBy, q }, u
 
   const search = q?.trim();
   if (search) {
-    // « HD-0042 », « hd42 » ou « 42 » → recherche par numéro ; sinon dans le titre
+    // « HD-0042 », « hd42 » ou « 42 » → numéro ; début de mot dans le titre (« impri ») ;
+    // US20 — tous les mots dans le titre ou la description (plein texte)
     const reference = /^(?:hd-?)?0*(\d{1,7})$/i.exec(search);
     const byTitle = { title: new RegExp(escapeRegex(search), 'i') };
-    const bySearch = { $or: reference ? [{ number: Number(reference[1]) }, byTitle] : [byTitle] };
+    const textIds = await fullTextIds(search);
+    const bySearch = {
+      $or: [
+        ...(reference ? [{ number: Number(reference[1]) }] : []),
+        byTitle,
+        ...(textIds?.length ? [{ _id: { $in: textIds } }] : []),
+      ],
+    };
     // deux $or (périmètre et recherche) : combinés par $and
     return { ...filter, $and: [scope, bySearch] };
   }
@@ -90,7 +170,8 @@ async function countTickets(user, onlyMine) {
  * La description et l'historique ne sont pas renvoyés : la liste reste légère, le détail les charge.
  */
 export async function listTickets(query, user) {
-  const filter = buildFilter(query, user);
+  const filter = await buildFilter(query, user);
+  const search = query.q?.trim();
   const sortKey = query.sort ?? (isStaff(user) ? 'urgency' : 'recent');
   const currentPage = Math.max(1, Number.parseInt(query.page, 10) || 1);
   const pageSize = Math.min(
@@ -100,7 +181,8 @@ export async function listTickets(query, user) {
 
   const [tickets, total, counts] = await Promise.all([
     Ticket.find(filter)
-      .select('-description -history -impacted') // impactCount suffit aux listes (US22)
+      // impactCount suffit aux listes (US22) ; la description ne sert qu'à l'extrait de recherche (US20)
+      .select(search ? '-history -impacted' : '-description -history -impacted')
       .sort(SORTS[sortKey])
       .skip((currentPage - 1) * pageSize)
       .limit(pageSize)
@@ -113,7 +195,14 @@ export async function listTickets(query, user) {
   ]);
 
   return {
-    tickets,
+    tickets: search
+      ? tickets.map((ticket) => {
+          const json = ticket.toJSON();
+          const excerpt = excerptFor(json, search);
+          delete json.description; // les listes ne renvoient jamais la description entière
+          return excerpt ? { ...json, excerpt } : json;
+        })
+      : tickets,
     pagination: {
       page: currentPage,
       limit: pageSize,
