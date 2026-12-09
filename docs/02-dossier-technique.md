@@ -134,6 +134,17 @@ flowchart LR
 | Secrets via `env_file: server/.env` (exclu de l'image par `.dockerignore`) | Sécurité                                         | Aucun secret dans l'image ni dans Git                                                                   |
 | Numérotation tickets                                                       | Collection `counters` + `findOneAndUpdate($inc)` | Numéro lisible `HD-0042` atomique, plus parlant qu'un ObjectId pour l'utilisateur                       |
 
+### Intégration continue (GitHub Actions)
+
+Le fichier `.github/workflows/ci.yml` vérifie chaque pull request vers `develop` ou `main` (et chaque push sur ces branches). La PR passe au rouge si une étape échoue : on ne merge pas un code cassé.
+
+| Job                      | Étapes                                                                                                 | Ce que ça garantit                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Formatage, lint et build | `npm ci` → `npm run format:check` → `npm run lint` (client et serveur) → `npm run build -w client`     | Code formaté de la même façon pour tous, pas d'erreur détectée par oxlint, client qui compile                                                                        |
+| Tests de l'API (Newman)  | service `mongo:8` → `npm run seed` → démarrage de l'API → `npm run test:api` → `npm run test:realtime` | Toutes les routes répondent comme la collection Postman l'attend (droits, validations, règles de gestion), et les événements Socket.io arrivent aux bonnes personnes |
+
+Choix : Node 20 comme l'image Docker, `npm ci` pour installer exactement le `package-lock.json`, une base MongoDB jetable propre à chaque exécution (jamais Atlas, aucun secret réel), l'annulation de l'exécution précédente quand on repousse sur la même PR, et des droits en lecture seule (`permissions: contents: read`).
+
 ## 3. Modèle de données
 
 ### 3.1 Démarche
@@ -738,23 +749,27 @@ Socket.io partage le serveur HTTP de l'API (même port ; en développement, Vite
 
 **Rooms d'un ticket :** `ticket:join` (avec accusé de réception `{ ok }`) recharge le compte puis applique RG1 via `findTicketForUser` : un collaborateur ne peut écouter que ses tickets (`NOT_FOUND` sinon). Le support rejoint en plus `ticket:<id>:staff`, seule room qui reçoit les notes internes (RG6).
 
-| Sens  | Événement           | Payload                                  | Room cible                                            | Déclencheur                                                         |
-| ----- | ------------------- | ---------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
-| C → S | `ticket:join`       | `ticketId`, ack `{ ok }`                 | —                                                     | Ouverture du détail (droits vérifiés)                               |
-| C → S | `ticket:leave`      | `ticketId`                               | —                                                     | Sortie du détail                                                    |
-| S → C | `ticket:created`    | `{ ticket }` (résumé)                    | `staff`                                               | POST /tickets — toast « Nouveau ticket » (US08)                     |
-| S → C | `ticket:changed`    | `{ ticketId }`                           | `staff` + `user:<demandeur>`                          | création, statut, priorité, assignation                             |
-| S → C | `ticket:updated`    | `{ ticket, people }`                     | `ticket:<id>`                                         | statut, priorité, assignation (US07)                                |
-| S → C | `comment:created`   | `{ comment }`                            | `ticket:<id>`, ou `ticket:<id>:staff` si note interne | POST comment (US07)                                                 |
-| S → C | `notification:new`  | `{ notification }`                       | `user:<id>`                                           | notification enregistrée (US15)                                     |
-| S → C | `notification:read` | `{ notificationId, unreadCount }`        | `user:<id>`                                           | notification(s) marquée(s) lue(s) — badge synchronisé entre onglets |
-| S → C | `incident:detected` | `{ ticket }` (résumé)                    | `staff`                                               | US22 — un ticket atteint 3 signalements (toast)                     |
-| S → C | `incident:declared` | `{ incident }` (sans donnée personnelle) | **tous les connectés**                                | US22 — incident annoncé : bandeau                                   |
-| S → C | `incident:ended`    | `{ ticketId }`                           | **tous les connectés**                                | US22 — résolution ou fin de l'annonce : bandeau retiré              |
+| Sens  | Événement           | Payload                                  | Room cible                                                            | Déclencheur                                                         |
+| ----- | ------------------- | ---------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| C → S | `ticket:join`       | `ticketId`, ack `{ ok }`                 | —                                                                     | Ouverture du détail (droits vérifiés)                               |
+| C → S | `ticket:leave`      | `ticketId`                               | —                                                                     | Sortie du détail                                                    |
+| C → S | `ticket:typing`     | `{ ticketId, typing, internal? }`        | —                                                                     | US16 — frappe dans la discussion (au plus 1 envoi / 1,5 s)          |
+| S → C | `ticket:created`    | `{ ticket }` (résumé)                    | `staff`                                                               | POST /tickets — toast « Nouveau ticket » (US08)                     |
+| S → C | `ticket:changed`    | `{ ticketId }`                           | `staff` + `user:<demandeur>`                                          | création, statut, priorité, assignation                             |
+| S → C | `ticket:updated`    | `{ ticket, people }`                     | `ticket:<id>`                                                         | statut, priorité, assignation (US07)                                |
+| S → C | `comment:created`   | `{ comment }`                            | `ticket:<id>`, ou `ticket:<id>:staff` si note interne                 | POST comment (US07)                                                 |
+| S → C | `notification:new`  | `{ notification }`                       | `user:<id>`                                                           | notification enregistrée (US15)                                     |
+| S → C | `notification:read` | `{ notificationId, unreadCount }`        | `user:<id>`                                                           | notification(s) marquée(s) lue(s) — badge synchronisé entre onglets |
+| S → C | `incident:detected` | `{ ticket }` (résumé)                    | `staff`                                                               | US22 — un ticket atteint 3 signalements (toast)                     |
+| S → C | `incident:declared` | `{ incident }` (sans donnée personnelle) | **tous les connectés**                                                | US22 — incident annoncé : bandeau                                   |
+| S → C | `incident:ended`    | `{ ticketId }`                           | **tous les connectés**                                                | US22 — résolution ou fin de l'annonce : bandeau retiré              |
+| S → C | `ticket:typing`     | `{ ticketId, user, typing, internal }`   | `ticket:<id>` sauf l'émetteur, ou `ticket:<id>:staff` si note interne | US16 — « Karim écrit… », effacé après 4 s sans signal               |
+
+**« En train d'écrire… » (US16).** Seul signal émis par le client qui soit relayé : rien n'est enregistré. Le serveur le relaie uniquement pour un ticket **rejoint avec droit d'écriture** (pas un rattaché en lecture seule, RG10), à tous les participants **sauf l'émetteur**. Une note interne en cours d'écriture n'est signalée qu'au support (RG6). Au plus un relais par seconde et par ticket. Le client efface l'indicateur après 4 s sans nouveau signal, à la publication du message ou quand l'auteur vide son champ.
 
 `ticket:changed` ne transporte qu'un identifiant : les listes sont paginées, filtrées et triées côté serveur, le client les recharge donc (regroupement sur 400 ms, sans état « chargement »). Le détail, lui, reçoit le ticket complet avec le même format que `GET /api/tickets/:id`.
 
-**Tests :** `npm run test:realtime` (script `server/scripts/realtime-check.mjs`) — 33 contrôles sur une base de démonstration : handshake refusé sans token, rooms et RG1, RG6, chaque événement (dont les notifications) reçu par les bonnes personnes et seulement elles, incident de masse (seuil, annonce à tous, fin à la résolution, rattachés notifiés — US22), coupure de la connexion d’un compte désactivé (US14).
+**Tests :** `npm run test:realtime` (script `server/scripts/realtime-check.mjs`) — 40 contrôles sur une base de démonstration : handshake refusé sans token, rooms et RG1, RG6, chaque événement (dont les notifications) reçu par les bonnes personnes et seulement elles, incident de masse (seuil, annonce à tous, fin à la résolution, rattachés notifiés — US22), coupure de la connexion d’un compte désactivé (US14).
 
 ## 6. Exploitation statistique (Aggregation Pipeline)
 
@@ -791,6 +806,8 @@ Ticket.aggregate([
 **Index** : `explain()` sur la base de démonstration (`--history`, ~170 tickets) : le `$or` est servi par **trois `IXSCAN`** (`createdAt`, `resolvedAt`, `status`), aucun `COLLSCAN`. Un index **partiel** sur `resolvedAt` (`$type: 'date'`) n'était pas retenu par le planificateur pour `resolvedAt ≥ from` : index complet.
 
 **Satisfaction (US19)** : facette `satisfaction` — notes données sur la période (`satisfaction.at`), groupées par valeur → moyenne, nombre d'avis, part des notes 4 et 5 (`satisfiedRate`) et répartition 1 à 5. La note est imbriquée dans le ticket (`satisfaction { rating, comment?, at }`) : une par ticket, lue avec lui ; l'entrée d'historique `satisfaction_rated` la trace et le technicien assigné reçoit une notification. Affichée dans la carte « Satisfaction des demandeurs ».
+
+**Recherche plein texte (US20)** : le paramètre `q` des listes (`GET /tickets?q=`) cherche, en plus de la référence (`HD-0042`, `42`) et d'un début de mot dans le titre (`impri`), **chaque mot** dans le titre et la description. Pour chaque mot : requête `$text` sur l'index `ticket_text` (racinisation française : « certificats » trouve « certificat ») et motif sans accents (MongoDB racinise avant d'ôter les accents : « comptabilite » ne trouverait pas « comptabilité » sinon). Les identifiants sont intersectés (tous les mots requis), puis combinés au périmètre (RG1) par `$and`. Quand le titre ne contient pas la recherche, la réponse ajoute un `excerpt` (≈ 140 caractères de la description autour du mot) ; la description entière n'est jamais renvoyée dans une liste.
 
 **Tickets évités (US22)** : facette `incidents` du même `$facet` : `$unwind` des rattachements → ceux de la période → total (`avoided`, chaque rattachement remplace un doublon) et nombre d'incidents de masse (≥ 3 signalements). Affiché sous « Tickets déclarés ».
 

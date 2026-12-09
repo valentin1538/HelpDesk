@@ -11,7 +11,11 @@ const SEARCH_DELAY = 200;
 const MAX_TICKETS = 6;
 
 /** Normalise pour une recherche tolérante (casse, accents). */
-const fold = (text) => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+const fold = (text) =>
+  text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
 
 /**
  * Palette de commandes (Ctrl/⌘ + K) : aller à une page, ouvrir un filtre enregistré, créer un ticket,
