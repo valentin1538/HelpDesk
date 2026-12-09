@@ -13,6 +13,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Moindre privilège : le workflow lit le dépôt, il n'écrit rien
+permissions:
+  contents: read
+
 jobs:
   qualite:
     name: Formatage, lint et build
@@ -26,8 +30,8 @@ jobs:
       - run: npm ci
       - name: Formatage (Prettier)
         run: npm run format:check
-      - name: Lint du client (oxlint)
-        run: npm run lint -w client
+      - name: Lint du client et du serveur (oxlint)
+        run: npm run lint
       - name: Build du client (Vite)
         run: npm run build -w client
 
@@ -68,6 +72,8 @@ jobs:
           echo "L'API n'a pas démarré"; cat api.log; exit 1
       - name: Collection Postman (Newman)
         run: npm run test:api
+      - name: Temps réel (Socket.io)
+        run: npm run test:realtime
       - name: Journal de l'API en cas d'échec
         if: failure()
         run: cat api.log

@@ -10,6 +10,7 @@
     "seed": "npm run seed -w server",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "lint": "npm run lint -w client && oxlint server",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down",
     "docker:logs": "docker compose logs -f",
