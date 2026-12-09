@@ -748,23 +748,27 @@ Socket.io partage le serveur HTTP de l'API (même port ; en développement, Vite
 
 **Rooms d'un ticket :** `ticket:join` (avec accusé de réception `{ ok }`) recharge le compte puis applique RG1 via `findTicketForUser` : un collaborateur ne peut écouter que ses tickets (`NOT_FOUND` sinon). Le support rejoint en plus `ticket:<id>:staff`, seule room qui reçoit les notes internes (RG6).
 
-| Sens  | Événement           | Payload                                  | Room cible                                            | Déclencheur                                                         |
-| ----- | ------------------- | ---------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
-| C → S | `ticket:join`       | `ticketId`, ack `{ ok }`                 | —                                                     | Ouverture du détail (droits vérifiés)                               |
-| C → S | `ticket:leave`      | `ticketId`                               | —                                                     | Sortie du détail                                                    |
-| S → C | `ticket:created`    | `{ ticket }` (résumé)                    | `staff`                                               | POST /tickets — toast « Nouveau ticket » (US08)                     |
-| S → C | `ticket:changed`    | `{ ticketId }`                           | `staff` + `user:<demandeur>`                          | création, statut, priorité, assignation                             |
-| S → C | `ticket:updated`    | `{ ticket, people }`                     | `ticket:<id>`                                         | statut, priorité, assignation (US07)                                |
-| S → C | `comment:created`   | `{ comment }`                            | `ticket:<id>`, ou `ticket:<id>:staff` si note interne | POST comment (US07)                                                 |
-| S → C | `notification:new`  | `{ notification }`                       | `user:<id>`                                           | notification enregistrée (US15)                                     |
-| S → C | `notification:read` | `{ notificationId, unreadCount }`        | `user:<id>`                                           | notification(s) marquée(s) lue(s) — badge synchronisé entre onglets |
-| S → C | `incident:detected` | `{ ticket }` (résumé)                    | `staff`                                               | US22 — un ticket atteint 3 signalements (toast)                     |
-| S → C | `incident:declared` | `{ incident }` (sans donnée personnelle) | **tous les connectés**                                | US22 — incident annoncé : bandeau                                   |
-| S → C | `incident:ended`    | `{ ticketId }`                           | **tous les connectés**                                | US22 — résolution ou fin de l'annonce : bandeau retiré              |
+| Sens  | Événement           | Payload                                  | Room cible                                                            | Déclencheur                                                         |
+| ----- | ------------------- | ---------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| C → S | `ticket:join`       | `ticketId`, ack `{ ok }`                 | —                                                                     | Ouverture du détail (droits vérifiés)                               |
+| C → S | `ticket:leave`      | `ticketId`                               | —                                                                     | Sortie du détail                                                    |
+| C → S | `ticket:typing`     | `{ ticketId, typing, internal? }`        | —                                                                     | US16 — frappe dans la discussion (au plus 1 envoi / 1,5 s)          |
+| S → C | `ticket:created`    | `{ ticket }` (résumé)                    | `staff`                                                               | POST /tickets — toast « Nouveau ticket » (US08)                     |
+| S → C | `ticket:changed`    | `{ ticketId }`                           | `staff` + `user:<demandeur>`                                          | création, statut, priorité, assignation                             |
+| S → C | `ticket:updated`    | `{ ticket, people }`                     | `ticket:<id>`                                                         | statut, priorité, assignation (US07)                                |
+| S → C | `comment:created`   | `{ comment }`                            | `ticket:<id>`, ou `ticket:<id>:staff` si note interne                 | POST comment (US07)                                                 |
+| S → C | `notification:new`  | `{ notification }`                       | `user:<id>`                                                           | notification enregistrée (US15)                                     |
+| S → C | `notification:read` | `{ notificationId, unreadCount }`        | `user:<id>`                                                           | notification(s) marquée(s) lue(s) — badge synchronisé entre onglets |
+| S → C | `incident:detected` | `{ ticket }` (résumé)                    | `staff`                                                               | US22 — un ticket atteint 3 signalements (toast)                     |
+| S → C | `incident:declared` | `{ incident }` (sans donnée personnelle) | **tous les connectés**                                                | US22 — incident annoncé : bandeau                                   |
+| S → C | `incident:ended`    | `{ ticketId }`                           | **tous les connectés**                                                | US22 — résolution ou fin de l'annonce : bandeau retiré              |
+| S → C | `ticket:typing`     | `{ ticketId, user, typing, internal }`   | `ticket:<id>` sauf l'émetteur, ou `ticket:<id>:staff` si note interne | US16 — « Karim écrit… », effacé après 4 s sans signal               |
+
+**« En train d'écrire… » (US16).** Seul signal émis par le client qui soit relayé : rien n'est enregistré. Le serveur le relaie uniquement pour un ticket **rejoint avec droit d'écriture** (pas un rattaché en lecture seule, RG10), à tous les participants **sauf l'émetteur**. Une note interne en cours d'écriture n'est signalée qu'au support (RG6). Au plus un relais par seconde et par ticket. Le client efface l'indicateur après 4 s sans nouveau signal, à la publication du message ou quand l'auteur vide son champ.
 
 `ticket:changed` ne transporte qu'un identifiant : les listes sont paginées, filtrées et triées côté serveur, le client les recharge donc (regroupement sur 400 ms, sans état « chargement »). Le détail, lui, reçoit le ticket complet avec le même format que `GET /api/tickets/:id`.
 
-**Tests :** `npm run test:realtime` (script `server/scripts/realtime-check.mjs`) — 33 contrôles sur une base de démonstration : handshake refusé sans token, rooms et RG1, RG6, chaque événement (dont les notifications) reçu par les bonnes personnes et seulement elles, incident de masse (seuil, annonce à tous, fin à la résolution, rattachés notifiés — US22), coupure de la connexion d’un compte désactivé (US14).
+**Tests :** `npm run test:realtime` (script `server/scripts/realtime-check.mjs`) — 40 contrôles sur une base de démonstration : handshake refusé sans token, rooms et RG1, RG6, chaque événement (dont les notifications) reçu par les bonnes personnes et seulement elles, incident de masse (seuil, annonce à tous, fin à la résolution, rattachés notifiés — US22), coupure de la connexion d’un compte désactivé (US14).
 
 ## 6. Exploitation statistique (Aggregation Pipeline)
 
