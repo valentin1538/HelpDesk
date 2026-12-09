@@ -134,6 +134,17 @@ flowchart LR
 | Secrets via `env_file: server/.env` (exclu de l'image par `.dockerignore`) | Sécurité                                         | Aucun secret dans l'image ni dans Git                                                                   |
 | Numérotation tickets                                                       | Collection `counters` + `findOneAndUpdate($inc)` | Numéro lisible `HD-0042` atomique, plus parlant qu'un ObjectId pour l'utilisateur                       |
 
+### Intégration continue (GitHub Actions)
+
+Le fichier `.github/workflows/ci.yml` vérifie chaque pull request vers `develop` ou `main` (et chaque push sur ces branches). La PR passe au rouge si une étape échoue : on ne merge pas un code cassé.
+
+| Job                      | Étapes                                                                                                 | Ce que ça garantit                                                                                                                                                   |
+| ------------------------ | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Formatage, lint et build | `npm ci` → `npm run format:check` → `npm run lint` (client et serveur) → `npm run build -w client`     | Code formaté de la même façon pour tous, pas d'erreur détectée par oxlint, client qui compile                                                                        |
+| Tests de l'API (Newman)  | service `mongo:8` → `npm run seed` → démarrage de l'API → `npm run test:api` → `npm run test:realtime` | Toutes les routes répondent comme la collection Postman l'attend (droits, validations, règles de gestion), et les événements Socket.io arrivent aux bonnes personnes |
+
+Choix : Node 20 comme l'image Docker, `npm ci` pour installer exactement le `package-lock.json`, une base MongoDB jetable propre à chaque exécution (jamais Atlas, aucun secret réel), l'annulation de l'exécution précédente quand on repousse sur la même PR, et des droits en lecture seule (`permissions: contents: read`).
+
 ## 3. Modèle de données
 
 ### 3.1 Démarche
