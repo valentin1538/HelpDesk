@@ -23,8 +23,9 @@ export default function AttachmentPicker({ files, onAdd, onRemove, error }) {
           type="file"
           accept={ATTACHMENT_ACCEPT}
           multiple
-          className="sr-only"
-          tabIndex={-1}
+          // caché (et non sr-only : les règles des formulaires lui redonneraient toute la largeur) ;
+          // le bouton ci-dessous ouvre le sélecteur de fichiers
+          hidden
           onChange={(event) => {
             onAdd(event.target.files);
             event.target.value = '';
