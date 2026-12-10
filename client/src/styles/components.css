@@ -1345,3 +1345,36 @@ a.toast-body:hover strong {
     animation: none;
   }
 }
+
+/* =====================================================================
+   US18 — Délai cible (SLA)
+   ===================================================================== */
+.sla-badge {
+  gap: 4px;
+  white-space: nowrap;
+}
+.sla-overdue,
+.sla-breached {
+  --badge-bg: var(--color-danger-soft);
+  --badge-text: var(--color-danger-text);
+}
+.sla-at_risk {
+  --badge-bg: var(--status-progress-soft);
+  --badge-text: var(--status-progress-text);
+}
+.sla-paused {
+  --badge-bg: var(--status-waiting-soft);
+  --badge-text: var(--status-waiting-text);
+}
+.sla-met {
+  --badge-bg: var(--status-resolved-soft);
+  --badge-text: var(--status-resolved-text);
+}
+.sla-property {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.sla-property .text-secondary {
+  font-size: var(--text-xs);
+}

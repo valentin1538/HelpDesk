@@ -1,6 +1,8 @@
 import {
   ACTIVE_STATUSES,
   MASS_INCIDENT_THRESHOLD,
+  SLA_RUNNING_STATUSES,
+  SLA_TARGET_HOURS,
   STAFF_ROLES,
   Ticket,
   User,
@@ -121,6 +123,22 @@ export async function getOverview({ period } = {}) {
             },
           },
         ],
+        // US18 — respect du délai cible : tickets résolus sur la période, par priorité
+        sla: [
+          { $match: { $expr: resolvedInPeriod } },
+          {
+            $group: {
+              _id: '$priority',
+              resolved: { $sum: 1 },
+              breached: { $sum: { $cond: [{ $eq: ['$sla.breached', true] }, 1, 0] } },
+            },
+          },
+        ],
+        // US18 — tickets en retard en ce moment (chrono en cours, échéance dépassée)
+        overdue: [
+          { $match: { status: { $in: SLA_RUNNING_STATUSES }, 'sla.dueAt': { $lt: new Date() } } },
+          { $count: 'n' },
+        ],
         // US19 — notes de satisfaction données sur la période, par valeur (1 à 5)
         satisfaction: [
           { $match: { 'satisfaction.at': { $gte: from } } },
@@ -239,6 +257,7 @@ export async function getOverview({ period } = {}) {
       : { created: 0, resolved: 0, backlog: 0, unassigned: 0 },
     incidents: facets.incidents[0] ? omitId(facets.incidents[0]) : { avoided: 0, massIncidents: 0 },
     satisfaction: satisfactionSummary(facets.satisfaction),
+    sla: slaSummary(facets.sla, facets.overdue[0]?.n ?? 0),
     byStatus: counts(facets.byStatus),
     byCategory: facets.byCategory.map((g) => ({ category: g._id, count: g.count })),
     byPriority: counts(facets.byPriority),
@@ -256,6 +275,32 @@ export async function getOverview({ period } = {}) {
       waiting_user: w.byStatus.waiting_user ?? 0,
       total: w.total,
     })),
+  };
+}
+
+/**
+ * US18 — { respectedRate, resolved, breached, overdue, byPriority: [{ priority, targetHours,
+ * resolved, respectedRate }] } ; respectedRate (%) vaut null sans ticket résolu sur la période.
+ */
+function slaSummary(groups, overdue) {
+  const resolved = groups.reduce((n, g) => n + g.resolved, 0);
+  const breached = groups.reduce((n, g) => n + g.breached, 0);
+  const rate = (r, b) => (r ? Math.round(((r - b) / r) * 100) : null);
+  return {
+    respectedRate: rate(resolved, breached),
+    resolved,
+    breached,
+    overdue,
+    byPriority: Object.entries(SLA_TARGET_HOURS) // critique d'abord
+      .map(([priority, targetHours]) => {
+        const g = groups.find((x) => x._id === priority) ?? { resolved: 0, breached: 0 };
+        return {
+          priority,
+          targetHours,
+          resolved: g.resolved,
+          respectedRate: rate(g.resolved, g.breached),
+        };
+      }),
   };
 }
 

@@ -49,6 +49,16 @@ export const NOTIFICATION_TYPES = Object.freeze([
   'satisfaction_rated', // US19 — le technicien assigné reçoit la note du demandeur
 ]);
 
+/**
+ * US18 — Délai cible de résolution par priorité (heures calendaires), suspendu pendant les statuts
+ * où le support n'a pas la main. « À risque » : moins de 25 % du délai restant.
+ */
+export const SLA_TARGET_HOURS = Object.freeze({ critical: 4, high: 8, medium: 24, low: 72 });
+export const SLA_PAUSED_STATUSES = Object.freeze(['waiting_user', 'resolved', 'closed']);
+export const SLA_AT_RISK_RATIO = 0.25;
+/** Statuts où le chrono tourne : seuls ces tickets peuvent être « en retard ». */
+export const SLA_RUNNING_STATUSES = Object.freeze(['open', 'in_progress']);
+
 /** US19 — note de satisfaction : 1 (très insatisfait) à 5 (très satisfait). */
 export const SATISFACTION_MIN = 1;
 export const SATISFACTION_MAX = 5;

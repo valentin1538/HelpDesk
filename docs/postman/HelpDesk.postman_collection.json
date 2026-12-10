@@ -76,6 +76,14 @@
     {
       "key": "searchTicketId",
       "value": ""
+    },
+    {
+      "key": "slaTicketId",
+      "value": ""
+    },
+    {
+      "key": "slaDueBeforePause",
+      "value": ""
     }
   ],
   "event": [
@@ -8176,6 +8184,476 @@
                   "pm.test('200 + aucun résultat', () => {",
                   "  pm.response.to.have.status(200);",
                   "  pm.expect(pm.response.json().pagination.total).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "17 — Délai cible par priorité (US18)",
+      "description": "Échéance = création + délai de la priorité (Critique 4 h, Haute 8 h, Moyenne 24 h, Basse 72 h), suspendue pendant « En attente » ; filtre et compteur des tickets en retard ; taux de respect dans les statistiques.",
+      "item": [
+        {
+          "name": "Ticket critique → échéance à 4 h",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Serveur de fichiers inaccessible\",\n  \"description\": \"Plus aucun partage réseau ne répond depuis ce matin, toute l’équipe est bloquée.\",\n  \"category\": \"network\",\n  \"priority\": \"critical\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { ticket } = pm.response.json();",
+                  "const HOUR = 3600 * 1000;",
+                  "pm.collectionVariables.set('slaTicketId', ticket._id);",
+                  "pm.test('201 + cible 4 h, échéance = création + 4 h', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(ticket.sla.targetHours).to.eql(4);",
+                  "  const delta = new Date(ticket.sla.dueAt) - new Date(ticket.createdAt);",
+                  "  pm.expect(Math.abs(delta - 4 * HOUR)).to.be.below(5000);",
+                  "});",
+                  "pm.test('État « dans les temps »', () => {",
+                  "  pm.expect(ticket.slaState.state).to.eql('on_track');",
+                  "  pm.expect(ticket.slaState.remainingMs).to.be.within(3.9 * HOUR, 4 * HOUR);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Priorité basse → nouvelle cible 72 h",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{slaTicketId}}/priority",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{slaTicketId}}", "priority"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"priority\": \"low\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { ticket } = pm.response.json();",
+                  "const HOUR = 3600 * 1000;",
+                  "pm.test('200 + cible 72 h, échéance recalculée', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(ticket.sla.targetHours).to.eql(72);",
+                  "  const delta = new Date(ticket.sla.dueAt) - new Date(ticket.createdAt);",
+                  "  pm.expect(Math.abs(delta - 72 * HOUR)).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Prise en charge",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{slaTicketId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{slaTicketId}}", "status"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_progress\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + chrono en cours', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().ticket.sla.pausedSince).to.eql(null);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "En attente du demandeur → délai suspendu",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{slaTicketId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{slaTicketId}}", "status"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"waiting_user\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { ticket } = pm.response.json();",
+                  "pm.collectionVariables.set('slaDueBeforePause', ticket.sla.dueAt);",
+                  "pm.test('200 + état « en pause », début de pause enregistré', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(ticket.slaState.state).to.eql('paused');",
+                  "  pm.expect(ticket.sla.pausedSince).to.be.a('string');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reprise → échéance décalée de la pause",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{slaTicketId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{slaTicketId}}", "status"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_progress\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { ticket } = pm.response.json();",
+                  "pm.test('200 + pause terminée et comptée', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(ticket.sla.pausedSince).to.eql(null);",
+                  "  pm.expect(ticket.sla.pausedMs).to.be.above(0);",
+                  "  const before = new Date(pm.collectionVariables.get('slaDueBeforePause'));",
+                  "  pm.expect(new Date(ticket.sla.dueAt) - before).to.eql(ticket.sla.pausedMs);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Support — tickets en retard",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?sla=overdue&limit=50",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets?sla=overdue&limit=50"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { tickets, counts, pagination } = pm.response.json();",
+                  "pm.test('200 + uniquement des tickets en retard', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pagination.total).to.be.at.least(1);",
+                  "  tickets.forEach((t) => {",
+                  "    pm.expect(['open', 'in_progress']).to.include(t.status);",
+                  "    pm.expect(new Date(t.sla.dueAt)).to.be.below(new Date());",
+                  "    pm.expect(t.slaState.state).to.eql('overdue');",
+                  "  });",
+                  "});",
+                  "pm.test('Compteur « en retard » = total du filtre', () => pm.expect(counts.overdue).to.eql(pagination.total));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "En retard + statut « En attente » → aucun (délai suspendu)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?sla=overdue&status=waiting_user",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets?sla=overdue&status=waiting_user"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + 0 ticket', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().pagination.total).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Valeur inconnue → 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?sla=late",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets?sla=late"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 VALIDATION_ERROR', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Collaborateur — filtre ignoré, pas de compteur (RG1)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?sla=overdue",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets?sla=overdue"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { tickets, counts } = pm.response.json();",
+                  "pm.test('200 + ses tickets seulement, sans compteur « en retard »', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  tickets.forEach((t) => pm.expect(t.createdBy._id).to.eql(pm.collectionVariables.get('userId')));",
+                  "  pm.expect(counts).to.not.have.property('overdue');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Statistiques — respect des délais",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/stats/overview?period=30",
+              "host": ["{{baseUrl}}"],
+              "path": ["stats/overview?period=30"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { sla } = pm.response.json();",
+                  "pm.test('200 + taux, retards et détail par priorité', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(sla.resolved).to.be.at.least(1);",
+                  "  pm.expect(sla.respectedRate).to.be.within(0, 100);",
+                  "  pm.expect(sla.overdue).to.be.at.least(1);",
+                  "  pm.expect(sla.byPriority.map((p) => p.priority)).to.eql(['critical', 'high', 'medium', 'low']);",
+                  "  pm.expect(sla.byPriority.map((p) => p.targetHours)).to.eql([4, 8, 24, 72]);",
                   "});"
                 ]
               }

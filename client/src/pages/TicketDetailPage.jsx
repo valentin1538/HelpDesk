@@ -10,6 +10,7 @@ import {
 import { Link, useLocation, useParams } from 'react-router';
 import { assignTicket, changePriority, changeStatus, getTicket } from '../api/tickets.js';
 import IncidentCard from '../components/incidents/IncidentCard.jsx';
+import SlaBadge from '../components/tickets/SlaBadge.jsx';
 import SatisfactionCard from '../components/satisfaction/SatisfactionCard.jsx';
 import AssigneeSelect from '../components/tickets/AssigneeSelect.jsx';
 import CommentThread from '../components/tickets/CommentThread.jsx';
@@ -323,6 +324,18 @@ export default function TicketDetailPage() {
                   <PriorityBadge priority={ticket.priority} />
                 )}
               </dd>
+              {/* US18 — délai cible de la priorité (support) */}
+              {isStaff(user) && ticket.sla && (
+                <>
+                  <dt>Délai cible</dt>
+                  <dd className="sla-property">
+                    <SlaBadge ticket={ticket} />
+                    <span className="text-secondary">
+                      {ticket.sla.targetHours} h · échéance {formatDateTime(ticket.sla.dueAt)}
+                    </span>
+                  </dd>
+                </>
+              )}
               <dt>Assigné à</dt>
               <dd>
                 {canAssign(ticket, user) && staff.length > 0 ? (

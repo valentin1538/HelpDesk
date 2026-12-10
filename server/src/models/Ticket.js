@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { Counter } from './Counter.js';
+import { computeSla, slaState } from './sla.js';
 import { CATEGORIES, HISTORY_ACTIONS, PRIORITIES, PRIORITY_RANK, STATUSES } from './constants.js';
 
 const { ObjectId } = mongoose.Schema.Types;
@@ -112,6 +113,20 @@ const ticketSchema = new mongoose.Schema(
       default: undefined,
     },
     incident: { type: incidentSchema, default: null },
+    // US18 — délai cible, recalculé à chaque enregistrement depuis l'historique (voir sla.js)
+    sla: {
+      type: new mongoose.Schema(
+        {
+          targetHours: Number,
+          dueAt: Date,
+          pausedMs: { type: Number, default: 0 },
+          pausedSince: { type: Date, default: null },
+          breached: { type: Boolean, default: null },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     // Dates dérivées, stockées pour simplifier les statistiques (délais de prise en charge / résolution)
     firstResponseAt: { type: Date, default: null },
     resolvedAt: { type: Date, default: null },
@@ -138,6 +153,11 @@ ticketSchema.virtual('reference').get(function reference() {
   return this.number ? `HD-${String(this.number).padStart(4, '0')}` : undefined;
 });
 
+/** US18 — état du délai (en retard, à risque, en pause…), calculé à la lecture : il dépend de l'heure. */
+ticketSchema.virtual('slaState').get(function getSlaState() {
+  return slaState(this);
+});
+
 /** Avant validation : priorityRank toujours synchronisé avec priority (jamais fourni par le client). */
 ticketSchema.pre('validate', function syncRank() {
   if (this.isModified('priority') || this.priorityRank == null) {
@@ -157,6 +177,11 @@ ticketSchema.pre('save', async function assignNumber() {
   if (this.history.length === 0) {
     this.history.push({ action: 'created', to: this.status, by: this.createdBy });
   }
+});
+
+/** US18 — échéance recalculée à chaque enregistrement (statut, priorité, résolution). */
+ticketSchema.pre('save', function syncSla() {
+  this.sla = computeSla(this);
 });
 
 /**
@@ -183,6 +208,8 @@ ticketSchema.index({ resolvedAt: -1 });
 
 // US22 — « Mes tickets » d'un collaborateur rattaché à l'incident d'un autre (index multiclé)
 ticketSchema.index({ 'impacted.user': 1 });
+// US18 — tickets en retard : statut où le chrono tourne + échéance dépassée
+ticketSchema.index({ status: 1, 'sla.dueAt': 1 });
 // US22 — incidents similaires pendant la saisie : recherche plein texte (racinisation française,
 // mots vides ignorés : « panne de la messagerie » trouve « Messagerie en panne »)
 ticketSchema.index(

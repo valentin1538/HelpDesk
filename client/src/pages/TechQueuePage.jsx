@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CircleAlert, CircleCheckBig, Play, UserRound, UserRoundX } from 'lucide-react';
+import { AlarmClock, CircleAlert, CircleCheckBig, Play, UserRound, UserRoundX } from 'lucide-react';
 import { Link } from 'react-router';
 import { changeStatus } from '../api/tickets.js';
 import MassIncidentsPanel from '../components/incidents/MassIncidentsPanel.jsx';
@@ -56,8 +56,11 @@ export default function TechQueuePage() {
   const canTake = (ticket) => ticket.status === 'open' && !ticket.assignedTo;
 
   // Raccourcis « Non assignés » / « Mes tickets » : tickets à traiter, filtrés par assigné
-  const shortcut = (assignee) => update({ tab: 'active', assignee });
-  const isShortcut = (assignee) => tab === 'active' && filters.assignee === assignee;
+  const shortcut = (assignee) => update({ tab: 'active', assignee, sla: '' });
+  const isShortcut = (assignee) =>
+    tab === 'active' && filters.assignee === assignee && !filters.sla;
+  // US18 — raccourci « En retard » : tickets à traiter dont l'échéance est dépassée
+  const isOverdue = tab === 'active' && filters.sla === 'overdue';
 
   return (
     <>
@@ -88,6 +91,16 @@ export default function TechQueuePage() {
           <UserRound size={18} aria-hidden="true" />
           <span className="queue-counter-label">Mes tickets</span>
           <span className="queue-counter-value">{counts?.mine ?? '–'}</span>
+        </button>
+        <button
+          type="button"
+          className={`queue-counter${counts?.overdue ? ' queue-counter-alert' : ''}`}
+          aria-pressed={isOverdue}
+          onClick={() => update({ tab: 'active', assignee: '', sla: isOverdue ? '' : 'overdue' })}
+        >
+          <AlarmClock size={18} aria-hidden="true" />
+          <span className="queue-counter-label">En retard</span>
+          <span className="queue-counter-value">{counts?.overdue ?? '–'}</span>
         </button>
       </div>
 

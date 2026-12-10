@@ -315,3 +315,9 @@
     gap: var(--space-5);
   }
 }
+
+/* US18 — tickets en retard signalés sous le taux de respect */
+.sla-overdue-hint {
+  color: var(--color-danger-text);
+  font-weight: var(--weight-medium);
+}

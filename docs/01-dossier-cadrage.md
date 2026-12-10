@@ -164,6 +164,7 @@ Le backlog contient aussi **15 tâches techniques** (`TECH-01` → `TECH-15`, la
 - **RG11** (revue Sprint 5) — Passer un ticket à « Résolu » exige une **note de résolution** (10 caractères au moins) : elle explique au demandeur ce qui a été fait (affichée sur le ticket et dans sa notification) et reste dans l'historique, même si le ticket est rouvert.
 - **RG12** (revue Sprint 5) — Un technicien peut **prendre** un ticket libre, et **attribuer** un ticket libre ou le sien à n'importe quel membre actif du support (répartition de la charge, passage de relais) ou le libérer. Il ne retire pas un ticket à un collègue : le collègue le lui passe, ou l'administrateur arbitre.
 - **RG13** (revue Sprint 5) — Nommer un **administrateur** demande à l'admin de confirmer avec **son mot de passe** (une session laissée ouverte ne suffit pas à donner tous les droits).
+- **RG14** (US18) — Chaque priorité a un **délai cible de résolution** : Critique 4 h, Haute 8 h, Moyenne 24 h, Basse 72 h (heures calendaires, depuis la création). Le délai est **suspendu** tant que le ticket attend le demandeur (« En attente ») ou est résolu : seul le temps où le support a la main compte. Un ticket ouvert ou en cours dont l'échéance est dépassée est **en retard** ; il est à risque quand il reste moins de 25 % du délai.
 
 ---
 

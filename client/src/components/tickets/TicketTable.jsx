@@ -5,6 +5,7 @@ import { CATEGORY_LABELS } from '../../constants/labels.js';
 import { formatDateTime, formatRelative, fullName } from '../../utils/format.js';
 import Avatar from '../ui/Avatar.jsx';
 import PriorityBadge from './PriorityBadge.jsx';
+import SlaBadge from './SlaBadge.jsx';
 import StatusBadge from './StatusBadge.jsx';
 
 /**
@@ -101,6 +102,7 @@ export default function TicketTable({
                   </span>
                   <span className="meta-priority">
                     <PriorityBadge priority={ticket.priority} />
+                    {showAssignee && <SlaBadge ticket={ticket} compact />}
                   </span>
                   {showAssignee && (
                     <span className="meta-assignee">
@@ -117,6 +119,8 @@ export default function TicketTable({
               <td className="col-category">{CATEGORY_LABELS[ticket.category]}</td>
               <td className="list-nowrap col-priority">
                 <PriorityBadge priority={ticket.priority} />
+                {/* US18 — en retard / à risque (vue du support) */}
+                {showAssignee && <SlaBadge ticket={ticket} compact />}
               </td>
               <td className="list-nowrap">
                 <StatusBadge status={ticket.status} />
