@@ -39,6 +39,7 @@ export function populateTicket(ticket) {
     { path: 'assignedTo', select: USER_PUBLIC_FIELDS },
     { path: 'history.by', select: 'firstName lastName role' },
     { path: 'resolution.by', select: 'firstName lastName role' },
+    { path: 'attachments.uploadedBy', select: 'firstName lastName role' },
   ]);
 }
 

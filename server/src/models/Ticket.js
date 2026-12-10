@@ -23,6 +23,18 @@ const historySchema = new mongoose.Schema(
 );
 
 /**
+ * US17 — pièce jointe : métadonnées imbriquées dans le ticket (bornées à 5, lues avec lui) ;
+ * le fichier lui-même est dans GridFS (bucket « attachments »), avec le MÊME _id.
+ */
+const attachmentSchema = new mongoose.Schema({
+  filename: { type: String, required: true, maxlength: 255 },
+  contentType: { type: String, required: true },
+  size: { type: Number, required: true },
+  uploadedBy: { type: ObjectId, ref: 'User', required: true },
+  at: { type: Date, required: true },
+});
+
+/**
  * US22 — personne rattachée au ticket (« Je suis aussi impacté ») au lieu de créer un doublon.
  * Imbriquée : relation bornée par la taille de l'entreprise, toujours lue avec le ticket,
  * ajoutée par une écriture atomique ($push + $inc impactCount).
@@ -96,6 +108,8 @@ const ticketSchema = new mongoose.Schema(
       default: null,
     },
     history: { type: [historySchema], default: [] },
+    // US17 — captures jointes (fichiers dans GridFS)
+    attachments: { type: [attachmentSchema], default: [] },
     // US22 — incident de masse
     impacted: { type: [impactedSchema], default: [] },
     // Dénormalisé (= impacted.length) : tri / filtre des incidents groupés et statistiques sans $size

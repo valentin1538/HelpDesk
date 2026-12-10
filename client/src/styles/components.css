@@ -1378,3 +1378,194 @@ a.toast-body:hover strong {
 .sla-property .text-secondary {
   font-size: var(--text-xs);
 }
+
+/* =====================================================================
+   US17 — Pièces jointes
+   ===================================================================== */
+.list-attachments {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: var(--space-2);
+  color: var(--color-text-tertiary);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.attachment-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: var(--space-3);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+.attachment {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.attachment-thumb {
+  display: block;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-hover);
+  cursor: zoom-in;
+}
+.attachment-thumb:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+.attachment-thumb img,
+.attachment-thumb .attachment-placeholder {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+.attachment-thumb:hover img {
+  transform: scale(1.03);
+}
+.attachment-placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--color-text-tertiary);
+}
+.attachment-placeholder.is-loading {
+  animation: attachment-pulse 1.2s ease-in-out infinite;
+}
+@keyframes attachment-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+.attachment-name,
+.attachment-meta {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment-name {
+  margin-top: var(--space-1);
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+.attachment-meta {
+  color: var(--color-text-tertiary);
+}
+.attachment-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.6);
+  color: #fff;
+  cursor: pointer;
+}
+.attachment-remove:hover {
+  background: var(--color-danger);
+}
+.attachment-remove:focus-visible {
+  outline: 2px solid var(--color-focus);
+}
+.attachment-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-xs);
+}
+.attachment-dialog {
+  width: min(960px, 94vw);
+  max-width: none;
+  padding: var(--space-3);
+}
+.attachment-dialog img {
+  display: block;
+  max-width: 100%;
+  max-height: 78vh;
+  margin: 0 auto;
+  border-radius: var(--radius-md);
+}
+.attachment-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+.attachment-dialog-head span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment-dialog-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+.attachment-dialog-close:hover {
+  background: var(--color-surface-hover);
+}
+/* Formulaire de création : fichiers choisis avant l'envoi */
+.attachment-picked {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.attachment-picked li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: var(--text-xs);
+}
+.attachment-picked li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.attachment-picked button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--color-surface-hover);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+@media (prefers-reduced-motion: reduce) {
+  .attachment-thumb img {
+    transition: none;
+  }
+  .attachment-placeholder.is-loading {
+    animation: none;
+  }
+}

@@ -84,6 +84,14 @@
     {
       "key": "slaDueBeforePause",
       "value": ""
+    },
+    {
+      "key": "attachTicketId",
+      "value": ""
+    },
+    {
+      "key": "attachmentId",
+      "value": ""
     }
   ],
   "event": [
@@ -92,8 +100,9 @@
       "script": {
         "type": "text/javascript",
         "exec": [
-          "// 204 No Content (suppression) : pas de corps",
-          "if (pm.response.code !== 204) pm.test('Réponse JSON', () => pm.response.to.be.json);",
+          "// 204 No Content (suppression) : pas de corps ; image servie (US17) : pas du JSON",
+          "const isImage = (pm.response.headers.get('Content-Type') || '').startsWith('image/');",
+          "if (pm.response.code !== 204 && !isImage) pm.test('Réponse JSON', () => pm.response.to.be.json);",
           "if (pm.response.code >= 400) {",
           "  pm.test(\"Format d'erreur { error: { code, message } }\", () => {",
           "    const { error } = pm.response.json();",
@@ -8654,6 +8663,654 @@
                   "  pm.expect(sla.overdue).to.be.at.least(1);",
                   "  pm.expect(sla.byPriority.map((p) => p.priority)).to.eql(['critical', 'high', 'medium', 'low']);",
                   "  pm.expect(sla.byPriority.map((p) => p.targetHours)).to.eql([4, 8, 24, 72]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "18 — Pièces jointes (US17)",
+      "description": "Captures d’écran jointes à un ticket : images PNG / JPEG / WebP / GIF, type vérifié sur le contenu du fichier, 2 Mo et 5 par ticket ; stockées dans GridFS. Fichiers de test : docs/postman/fixtures/ (Newman les lit depuis la racine du dépôt).",
+      "item": [
+        {
+          "name": "Préparation — ticket du collaborateur",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Message d’erreur au démarrage de Teams\",\n  \"description\": \"Une fenêtre d’erreur s’affiche à chaque ouverture, capture jointe.\",\n  \"category\": \"software\",\n  \"priority\": \"medium\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('attachTicketId', pm.response.json().ticket._id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Joindre — sans token → 401",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{attachTicketId}}/attachments",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{attachTicketId}}", "attachments"]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "docs/postman/fixtures/capture.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Autre collaborateur → 404 (RG1)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{attachTicketId}}/attachments",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{attachTicketId}}", "attachments"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "docs/postman/fixtures/capture.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Faux PNG (texte renommé) → 415",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{attachTicketId}}/attachments",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{attachTicketId}}", "attachments"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "docs/postman/fixtures/faux-image.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('415 UNSUPPORTED_FILE_TYPE', () => {",
+                  "  pm.response.to.have.status(415);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNSUPPORTED_FILE_TYPE');",
+                  "});",
+                  "pm.test('Erreur sur file', () => pm.expect(pm.response.json().error.details).to.have.property('file'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sans fichier → 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{attachTicketId}}/attachments",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{attachTicketId}}", "attachments"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 BAD_REQUEST', () => {",
+                  "  pm.response.to.have.status(400);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('BAD_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Demandeur — joindre une capture → 201",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{attachTicketId}}/attachments",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{attachTicketId}}", "attachments"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "docs/postman/fixtures/capture.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { ticket } = pm.response.json();",
+                  "const a = ticket.attachments[0];",
+                  "pm.collectionVariables.set('attachmentId', a && a._id);",
+                  "pm.test('201 + métadonnées', () => {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(ticket.attachments).to.have.length(1);",
+                  "  pm.expect(a.filename).to.eql('capture.png');",
+                  "  pm.expect(a.contentType).to.eql('image/png');",
+                  "  pm.expect(a.size).to.be.above(100);",
+                  "  pm.expect(a.uploadedBy._id).to.eql(pm.collectionVariables.get('userId'));",
+                  "});",
+                  "pm.test('Historisée (attachment_added)', () => {",
+                  "  const last = ticket.history.at(-1);",
+                  "  pm.expect(last.action).to.eql('attachment_added');",
+                  "  pm.expect(last.to).to.eql('capture.png');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Support — voir la capture",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{attachTicketId}}/attachments/{{attachmentId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{attachTicketId}}", "attachments", "{{attachmentId}}"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 + image PNG servie telle quelle', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get('Content-Type')).to.eql('image/png');",
+                  "  pm.expect(pm.response.headers.get('Content-Security-Policy')).to.include(\"default-src 'none'\");",
+                  "  pm.expect(pm.response.headers.get('X-Content-Type-Options')).to.eql('nosniff');",
+                  "  pm.expect(pm.response.stream.subarray(1, 4).toString()).to.eql('PNG');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Autre collaborateur — voir → 404 (RG1)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{attachTicketId}}/attachments/{{attachmentId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{attachTicketId}}", "attachments", "{{attachmentId}}"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{colleagueToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Technicien — retirer la capture du demandeur → 403",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{attachTicketId}}/attachments/{{attachmentId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{attachTicketId}}", "attachments", "{{attachmentId}}"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('403 FORBIDDEN', () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Liste — trombone (nombre de pièces jointes)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets?createdBy=me&limit=50",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets?createdBy=me&limit=50"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const t = pm.response.json().tickets.find((x) => x._id === pm.collectionVariables.get('attachTicketId'));",
+                  "pm.test('200 + pièce jointe visible dans la liste', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(t.attachments).to.have.length(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Demandeur — retirer sa capture → 200",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{attachTicketId}}/attachments/{{attachmentId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{attachTicketId}}", "attachments", "{{attachmentId}}"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const { ticket } = pm.response.json();",
+                  "pm.test('200 + retirée et historisée', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(ticket.attachments).to.have.length(0);",
+                  "  pm.expect(ticket.history.at(-1).action).to.eql('attachment_removed');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Capture retirée → 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{attachTicketId}}/attachments/{{attachmentId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{attachTicketId}}", "attachments", "{{attachmentId}}"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 NOT_FOUND', () => {",
+                  "  pm.response.to.have.status(404);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Remplir jusqu’à 5 captures",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{attachTicketId}}/attachments",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{attachTicketId}}", "attachments"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "docs/postman/fixtures/capture.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const n = pm.response.json().ticket.attachments.length;",
+                  "pm.test('201', () => pm.response.to.have.status(201));",
+                  "if (n < 5) postman.setNextRequest('Remplir jusqu’à 5 captures');"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sixième capture → 409",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{attachTicketId}}/attachments",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{attachTicketId}}", "attachments"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{techToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "docs/postman/fixtures/capture.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 ATTACHMENT_LIMIT', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('ATTACHMENT_LIMIT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ticket fermé → 409",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tickets/{{ticketId}}/attachments",
+              "host": ["{{baseUrl}}"],
+              "path": ["tickets", "{{ticketId}}", "attachments"]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "docs/postman/fixtures/capture.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('409 TICKET_CLOSED', () => {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error.code).to.eql('TICKET_CLOSED');",
                   "});"
                 ]
               }

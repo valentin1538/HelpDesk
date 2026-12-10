@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { ArrowRight, ChevronRight, CircleAlert, CircleCheckBig, Plus, Send } from 'lucide-react';
 import { Link } from 'react-router';
+import { uploadAttachment } from '../api/attachments.js';
 import { createTicket } from '../api/tickets.js';
+import AttachmentPicker from '../components/attachments/AttachmentPicker.jsx';
 import FormField from '../components/FormField.jsx';
 import SimilarIncidents from '../components/incidents/SimilarIncidents.jsx';
 import PriorityBadge from '../components/tickets/PriorityBadge.jsx';
@@ -10,6 +12,7 @@ import Button from '../components/ui/Button.jsx';
 import Card from '../components/ui/Card.jsx';
 import ChoiceGroup from '../components/ui/ChoiceGroup.jsx';
 import PageHeader from '../components/ui/PageHeader.jsx';
+import { ATTACHMENTS_PER_TICKET, checkAttachment, pastedImages } from '../constants/attachments.js';
 import { CATEGORY_LABELS } from '../constants/labels.js';
 import { CATEGORY_OPTIONS, PRIORITY_OPTIONS } from '../constants/ticketOptions.js';
 
@@ -31,6 +34,22 @@ export default function NewTicketPage() {
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState(null);
   const [joined, setJoined] = useState(false); // US22 : rattaché à un incident existant
+  // US17 — captures choisies avant l'envoi, puis résultat de leur envoi
+  const [files, setFiles] = useState([]);
+  const [fileError, setFileError] = useState(null);
+  const [uploadIssue, setUploadIssue] = useState(null);
+
+  function addFiles(list) {
+    const incoming = [...list];
+    const refused = incoming.map(checkAttachment).find(Boolean);
+    const accepted = incoming.filter((f) => !checkAttachment(f));
+    const room = ATTACHMENTS_PER_TICKET - files.length;
+    setFileError(
+      refused ??
+        (accepted.length > room ? `${ATTACHMENTS_PER_TICKET} captures au plus par ticket` : null),
+    );
+    setFiles((current) => [...current, ...accepted.slice(0, room)]);
+  }
 
   const set = (name, value) => {
     setForm((current) => ({ ...current, [name]: value }));
@@ -50,7 +69,23 @@ export default function NewTicketPage() {
     setError(null);
     setSubmitting(true);
     try {
-      setCreated(await createTicket(form));
+      const ticket = await createTicket(form);
+      // US17 — captures envoyées une à une après la création ; un échec n'annule pas le ticket
+      let sent = 0;
+      for (const file of files) {
+        try {
+          await uploadAttachment(ticket._id, file);
+          sent += 1;
+        } catch {
+          // signalé ci-dessous : le ticket existe, la capture pourra être ajoutée depuis son détail
+        }
+      }
+      setUploadIssue(
+        sent < files.length
+          ? `${files.length - sent} capture(s) n’ont pas pu être jointes : ajoutez-les depuis le ticket.`
+          : null,
+      );
+      setCreated({ ...ticket, attachmentCount: sent });
     } catch (err) {
       setError(err);
     } finally {
@@ -60,6 +95,9 @@ export default function NewTicketPage() {
 
   function restart() {
     setForm(EMPTY);
+    setFiles([]);
+    setFileError(null);
+    setUploadIssue(null);
     setCreated(null);
     setJoined(false);
   }
@@ -100,7 +138,15 @@ export default function NewTicketPage() {
             {joined
               ? 'Le support sait que vous êtes aussi concerné. Vous suivez ce ticket depuis « Mes tickets » et serez notifié de sa résolution.'
               : 'Votre demande est enregistrée et visible par le support. Vous serez notifié de chaque étape de sa prise en charge.'}
+            {created.attachmentCount > 0 &&
+              ` ${created.attachmentCount} capture${created.attachmentCount > 1 ? 's' : ''} jointe${created.attachmentCount > 1 ? 's' : ''}.`}
           </p>
+          {uploadIssue && (
+            <p className="alert" role="alert">
+              <CircleAlert size={16} aria-hidden="true" />
+              {uploadIssue}
+            </p>
+          )}
           <div className="ticket-created-actions">
             <Button as={Link} to={`/tickets/${created._id}`} icon={ArrowRight}>
               {joined ? 'Suivre l’incident' : 'Voir le ticket'}
@@ -123,7 +169,18 @@ export default function NewTicketPage() {
       />
 
       <Card>
-        <form className="ticket-form" onSubmit={handleSubmit} noValidate>
+        <form
+          className="ticket-form"
+          onSubmit={handleSubmit}
+          // US17 — une capture d'écran collée dans le formulaire est ajoutée aux pièces jointes
+          onPaste={(event) => {
+            const images = pastedImages(event);
+            if (images.length === 0) return;
+            event.preventDefault();
+            addFiles(images);
+          }}
+          noValidate
+        >
           {error && !error.details && (
             <p className="alert" role="alert">
               <CircleAlert size={16} aria-hidden="true" />
@@ -178,6 +235,14 @@ export default function NewTicketPage() {
             onChange={(value) => set('priority', value)}
             error={error?.details?.priority}
             hint="Choisissez selon l’impact sur votre travail. Le support peut l’ajuster."
+          />
+
+          {/* US17 — captures d'écran, envoyées après la création du ticket */}
+          <AttachmentPicker
+            files={files}
+            onAdd={addFiles}
+            onRemove={(index) => setFiles((current) => current.filter((_, i) => i !== index))}
+            error={fileError}
           />
 
           <div className="form-actions">
