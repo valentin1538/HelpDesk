@@ -1,10 +1,11 @@
-import { Users } from 'lucide-react';
+import { Paperclip, Users } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../../hooks/useAuth.js';
 import { CATEGORY_LABELS } from '../../constants/labels.js';
 import { formatDateTime, formatRelative, fullName } from '../../utils/format.js';
 import Avatar from '../ui/Avatar.jsx';
 import PriorityBadge from './PriorityBadge.jsx';
+import SlaBadge from './SlaBadge.jsx';
 import StatusBadge from './StatusBadge.jsx';
 
 /**
@@ -77,6 +78,16 @@ export default function TicketTable({
                       {ticket.impactCount + 1}
                     </span>
                   )}
+                  {/* US17 — captures jointes */}
+                  {ticket.attachments?.length > 0 && (
+                    <span
+                      className="list-attachments"
+                      title={`${ticket.attachments.length} pièce${ticket.attachments.length > 1 ? 's' : ''} jointe${ticket.attachments.length > 1 ? 's' : ''}`}
+                    >
+                      <Paperclip size={12} aria-hidden="true" />
+                      {ticket.attachments.length}
+                    </span>
+                  )}
                   {ticket.createdBy?._id && ticket.createdBy._id !== user._id && !showRequester && (
                     <span className="list-follow">Rattaché</span>
                   )}
@@ -101,6 +112,7 @@ export default function TicketTable({
                   </span>
                   <span className="meta-priority">
                     <PriorityBadge priority={ticket.priority} />
+                    {showAssignee && <SlaBadge ticket={ticket} compact />}
                   </span>
                   {showAssignee && (
                     <span className="meta-assignee">
@@ -117,6 +129,8 @@ export default function TicketTable({
               <td className="col-category">{CATEGORY_LABELS[ticket.category]}</td>
               <td className="list-nowrap col-priority">
                 <PriorityBadge priority={ticket.priority} />
+                {/* US18 — en retard / à risque (vue du support) */}
+                {showAssignee && <SlaBadge ticket={ticket} compact />}
               </td>
               <td className="list-nowrap">
                 <StatusBadge status={ticket.status} />

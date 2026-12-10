@@ -349,3 +349,21 @@
     flex: 1 1 0;
   }
 }
+
+/* US18 — compteur « En retard » : en rouge dès qu'un ticket dépasse son délai */
+.queue-counter-alert:not([aria-pressed='true']) {
+  border-color: color-mix(in srgb, var(--color-danger) 45%, var(--color-border));
+}
+.queue-counter-alert:not([aria-pressed='true']) svg,
+.queue-counter-alert:not([aria-pressed='true']) .queue-counter-value {
+  color: var(--color-danger-text);
+}
+/* US18 — badge de délai sous la priorité (la colonne garde sa largeur) */
+.col-priority .sla-badge {
+  display: flex;
+  width: fit-content;
+  margin-top: 4px;
+}
+.meta-priority .sla-badge {
+  margin-left: var(--space-1);
+}

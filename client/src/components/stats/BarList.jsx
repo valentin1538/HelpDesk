@@ -4,9 +4,10 @@
  * lecteur d'écran comme une liste « libellé : valeur ».
  *   items : [{ key, label, value, display?, note? }] — `display` : texte affiché (sinon la valeur),
  *           `note` : précision discrète après la valeur (ex. « 39 tickets »)
+ *   max   : échelle fixe (ex. 100 pour des pourcentages) ; sinon la plus grande valeur
  */
-export default function BarList({ items, label }) {
-  const max = Math.max(...items.map((i) => i.value), 0);
+export default function BarList({ items, label, max: scale }) {
+  const max = scale ?? Math.max(...items.map((i) => i.value), 0);
   if (items.length === 0 || max === 0) {
     return <p className="chart-empty">Aucune donnée sur la période.</p>;
   }

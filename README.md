@@ -17,6 +17,7 @@ Application web de ticketing : déclaration et suivi d'incidents, échanges util
 - [Planning des sprints](docs/03-planning-sprints.md)
 - [Rapport d'utilisation de l'IA](docs/04-rapport-ia.md)
 - [Charte graphique](docs/05-charte-graphique.md) — identité Opale, design system (guide vivant : `/styleguide`)
+- [**Guide utilisateur**](docs/06-guide-utilisateur.md) — prise en main par rôle (collaborateur, technicien, administrateur), illustrée
 
 ## Installation (Docker — méthode de référence)
 

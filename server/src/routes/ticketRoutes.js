@@ -60,6 +60,7 @@ const listRules = [
     .custom((value) => typeof value === 'string' && value.length <= 100)
     .withMessage('Recherche : un seul texte de 100 caractères maximum'),
   oneOf('sort', ['recent', 'urgency'], 'Tri : recent ou urgency'),
+  oneOf('sla', ['overdue'], 'sla : seule la valeur « overdue » est acceptée'), // US18
   query('page').optional().isInt({ min: 1 }).withMessage('page doit être un entier ≥ 1'),
   query('limit').optional().isInt({ min: 1, max: 50 }).withMessage('limit entre 1 et 50'),
 ];

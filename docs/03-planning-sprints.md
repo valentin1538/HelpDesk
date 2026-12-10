@@ -329,30 +329,66 @@ Le MVP et la différenciation étant livrés, le sprint a servi à **corriger ce
 - ➖ Le planning et le rapport IA n'avaient pas été mis à jour au fil des Sprints 4 et 5 : rattrapage à la clôture.
 - 🔁 Mettre à jour le bilan **dans la PR qui clôt chaque élément**, pas à la fin.
 
-## Sprint 6 — Clôture du projet (2 matinées)
+## Sprint 6 — Clôture du projet (10/12) — ✅ clos
 
 **Objectif :** livrer les deux dernières US, figer la version finale et préparer la soutenance.
 
-| Élément                                                                                       | Pts | Proposition de responsable |
-| --------------------------------------------------------------------------------------------- | --- | -------------------------- |
-| US18 — SLA par priorité : délais cibles, tickets en retard mis en évidence dans la file       | 3   | Valentin                   |
-| US17 — Pièces jointes : upload d'images (taille et type contrôlés), affichage, droits d'accès | 5   | Valentin                   |
-| Test de bout en bout du scénario de démo, sur chaque rôle                                     | —   | Edoardo                    |
-| Rapport IA final, version **v1.0** `develop` → `main`, répétition de la soutenance            | —   | Valentin + Edoardo         |
+| Élément                                                                                       | Responsable        | Pts | État                                     |
+| --------------------------------------------------------------------------------------------- | ------------------ | --- | ---------------------------------------- |
+| US18 — SLA par priorité : délais cibles, tickets en retard mis en évidence dans la file       | Valentin           | 3   | ✅ PR #77                                |
+| US17 — Pièces jointes : upload d'images (taille et type contrôlés), affichage, droits d'accès | Valentin           | 5   | ✅ PR #78                                |
+| Guide utilisateur illustré ([docs/06](06-guide-utilisateur.md))                               | Valentin           | —   | ✅ PR #79                                |
+| Test de bout en bout du scénario de démo, sur chaque rôle                                     | Valentin + Edoardo | —   | ✅ navigateur ; répétition orale à faire |
+| Support de soutenance, rapport IA final, version **v1.0** `develop` → `main`                  | Valentin + Edoardo | —   | ✅                                       |
 
-**Décisions à prendre au sprint planning :**
+**Décisions prises au sprint planning :**
 
-- US18 : délai cible par priorité (proposition : Critique 4 h, Haute 8 h, Moyenne 24 h, Basse 72 h) ; le délai est-il suspendu pendant « En attente » du demandeur ?
-- US17 : stockage des fichiers (volume Docker ou GridFS) ; taille maximale et types acceptés.
+- **US18 (RG14)** : délai cible Critique 4 h, Haute 8 h, Moyenne 24 h, Basse 72 h, compté à partir de la déclaration. Le délai est **suspendu** pendant « En attente » du demandeur, et arrêté à la résolution (il reprend si le ticket est rouvert). Un ticket est « à risque » quand il reste moins d'un quart du délai. Le délai est recalculé à partir de l'historique à chaque enregistrement, stocké et indexé pour le filtre « En retard » ; les tickets existants sont mis à jour au démarrage du serveur.
+- **US17** : stockage dans **GridFS** (dans la base, sans volume supplémentaire à sauvegarder). Images PNG, JPEG, WebP et GIF uniquement, **2 Mo** par fichier, **5** par ticket. Le type est vérifié par la **signature du fichier**, pas par son extension ; le SVG est exclu (il peut contenir du script). Les images sont servies avec `nosniff` et une politique de sécurité qui interdit tout contenu actif. Mêmes droits que le ticket : le demandeur et le support ajoutent, l'auteur ou le support suppriment, un rattaché ne fait que consulter.
 
-US18 d'abord : plus courte, elle n'a besoin d'aucune nouvelle dépendance. US17 ajoute un envoi de fichiers et des contrôles d'accès à tester avec soin.
+**Vélocité :** 8 pts livrés sur 8 prévus, plus le guide utilisateur et le support de soutenance.
 
-### Scénario de démo (brouillon)
+**Audit de fin de projet** (`develop`, base neuve, images Docker reconstruites) :
 
-1. Sophie (user) se connecte, crée un ticket « Imprimante 2e étage HS » — priorité haute
-2. Karim (tech), connecté dans un 2e navigateur, reçoit la notification **en direct**
-3. Karim s'assigne le ticket, passe « En cours », pose une question → Sophie voit le message arriver **sans recharger**
-4. Karim ajoute une note interne (invisible pour Sophie), puis résout
-5. Nathalie (admin) ouvre le dashboard : volumes, délai moyen, charge par technicien
+- Prettier, lint client + serveur (**0 avertissement**), build ✅ · `npm audit` : **0 vulnérabilité**.
+- **Collection Postman complète : 214 requêtes, 603 assertions, 0 échec**, avec le seed simple et avec `--history`.
+- `npm run test:realtime` : **40 contrôles ✅**.
+- Délais cibles calculés pour **tous** les tickets ; une pièce jointe par fichier GridFS, **aucun fichier orphelin**.
+- Navigateur, par rôle : badges et compteur « En retard », délai cible dans le détail, carte SLA du tableau de bord ; capture collée avec Ctrl + V, agrandie, supprimée ; ticket créé avec une capture.
+- **Corrigé pendant les captures du guide** : le champ fichier caché recevait `width: 100 %` d'une règle de formulaire et faisait défiler la page « Nouveau ticket » horizontalement (#78).
 
-Proposition de répartition à l'oral : Valentin présente le contexte, l'architecture et les données (Mongo, agrégations, montée en charge) ; Edoardo pilote la démo et présente le front et le temps réel côté client.
+**Rétrospective**
+
+- ➕ Les décisions métier de l'US18 (suspension, délais) ont été tranchées au planning, avant le code : aucune reprise ensuite.
+- ➕ Les captures du guide utilisateur ont servi de dernière revue visuelle et ont trouvé un défaut que les tests ne voyaient pas.
+- ➕ Le bilan a été écrit à la clôture du sprint, comme décidé à la rétrospective du Sprint 5.
+- ➖ US17 dépendait de la branche d'US18 : les deux PR devaient être fusionnées dans l'ordre.
+- ➖ L'ajout de `multer` impose de reconstruire les conteneurs (`docker compose up -d --build -V`), comme `nodemailer` au Sprint 5.
+
+### Scénario de démo
+
+Trois navigateurs côte à côte, base lancée avec `npm run seed -- --reset --history` (mot de passe des comptes : `Demo1234`).
+
+1. **Sophie** (collaboratrice) déclare « Plus d'accès Internet » en priorité critique et colle une capture avec Ctrl + V.
+2. **Pierre** et **Julie** commencent à taper le même problème : la suggestion apparaît, ils cliquent sur « Je suis aussi impacté ».
+3. Au troisième signalement, **Karim** (technicien) reçoit l'alerte d'incident de masse **en direct** et annonce l'incident : le bandeau apparaît chez tout le monde.
+4. Karim prend en charge le ticket, pose une question (Sophie voit « Karim écrit… » puis le message), ajoute une note interne invisible pour Sophie.
+5. Dans la file, Karim montre le compteur « En retard » et les badges de délai cible.
+6. Karim résout avec une note de résolution : les trois demandeurs sont notifiés, le bandeau disparaît.
+7. Sophie confirme la résolution et donne 5 étoiles.
+8. **Nathalie** (administratrice) montre le tableau de bord mis à jour en direct : volumes, doublons évités, respect des délais cibles, satisfaction.
+
+Répartition à l'oral : Valentin présente le contexte, l'architecture et les données (MongoDB, agrégations, montée en charge) ; Edoardo pilote la démo et présente le front et le temps réel côté client. Support : [présentation de soutenance](https://claude.ai/artifact/HMebSu8JiKwdfNajhxUstF) (16 diapositives, notes orateur).
+
+## Bilan du projet
+
+| Sprint | Thème                          | Version   |
+| ------ | ------------------------------ | --------- |
+| 1      | Cadrage & conception           | —         |
+| 2      | Données, socle API, interface  | v0.2      |
+| 3      | Parcours complets              | avec v0.4 |
+| 4      | Temps réel & statistiques      | v0.4      |
+| 5      | Qualité, revue et US « could » | v0.5      |
+| 6      | SLA, pièces jointes, clôture   | **v1.0**  |
+
+**Toutes les user stories du backlog sont livrées**, testées (Postman, temps réel, navigateur par rôle) et documentées : [cadrage](01-dossier-cadrage.md), [dossier technique](02-dossier-technique.md), [charte graphique](05-charte-graphique.md), [rapport IA](04-rapport-ia.md) et [guide utilisateur](06-guide-utilisateur.md).

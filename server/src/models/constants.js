@@ -38,6 +38,8 @@ export const HISTORY_ACTIONS = Object.freeze([
   'incident_declared', // US22 — incident de masse annoncé à tous
   'incident_ended',
   'satisfaction_rated', // US19 — note du demandeur après la clôture
+  'attachment_added', // US17 — capture jointe
+  'attachment_removed',
 ]);
 
 export const NOTIFICATION_TYPES = Object.freeze([
@@ -48,6 +50,29 @@ export const NOTIFICATION_TYPES = Object.freeze([
   'incident_declared', // US22 — personnes concernées par un incident de masse
   'satisfaction_rated', // US19 — le technicien assigné reçoit la note du demandeur
 ]);
+
+/**
+ * US18 — Délai cible de résolution par priorité (heures calendaires), suspendu pendant les statuts
+ * où le support n'a pas la main. « À risque » : moins de 25 % du délai restant.
+ */
+export const SLA_TARGET_HOURS = Object.freeze({ critical: 4, high: 8, medium: 24, low: 72 });
+export const SLA_PAUSED_STATUSES = Object.freeze(['waiting_user', 'resolved', 'closed']);
+export const SLA_AT_RISK_RATIO = 0.25;
+/** Statuts où le chrono tourne : seuls ces tickets peuvent être « en retard ». */
+export const SLA_RUNNING_STATUSES = Object.freeze(['open', 'in_progress']);
+
+/**
+ * US17 — Pièces jointes : images uniquement (type vérifié sur le CONTENU du fichier, pas sur son
+ * nom), 2 Mo au plus, 5 par ticket. SVG exclu : il peut contenir du script.
+ */
+export const ATTACHMENT_TYPES = Object.freeze([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+]);
+export const ATTACHMENT_MAX_BYTES = 2 * 1024 * 1024;
+export const ATTACHMENTS_PER_TICKET = 5;
 
 /** US19 — note de satisfaction : 1 (très insatisfait) à 5 (très satisfait). */
 export const SATISFACTION_MIN = 1;

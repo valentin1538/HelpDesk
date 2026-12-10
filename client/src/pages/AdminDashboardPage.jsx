@@ -8,7 +8,7 @@ import TimelineChart from '../components/stats/TimelineChart.jsx';
 import WorkloadChart from '../components/stats/WorkloadChart.jsx';
 import Card from '../components/ui/Card.jsx';
 import PageHeader from '../components/ui/PageHeader.jsx';
-import { CATEGORY_LABELS, STATUS_LABELS } from '../constants/labels.js';
+import { CATEGORY_LABELS, PRIORITY_LABELS, STATUS_LABELS } from '../constants/labels.js';
 import { useSocketEvent } from '../hooks/useSocket.js';
 import { formatDuration } from '../utils/format.js';
 
@@ -203,6 +203,43 @@ export default function AdminDashboardPage() {
               {formatDuration(data.firstResponse.medianHours)} (médiane), moyenne{' '}
               {formatDuration(data.firstResponse.avgHours)}.
             </p>
+          </Card>
+
+          {/* US18 — respect du délai cible (tickets résolus sur la période) */}
+          <Card className="bento-full" title="Respect des délais cibles (SLA)">
+            {data.sla.resolved === 0 ? (
+              <p className="chart-empty">Aucun ticket résolu sur la période.</p>
+            ) : (
+              <div className="satisfaction-stats">
+                <div className="satisfaction-score">
+                  <span className="stat-value">
+                    {data.sla.respectedRate}
+                    <span className="satisfaction-max"> %</span>
+                  </span>
+                  <span className="stat-hint">
+                    des {data.sla.resolved} tickets résolus l’ont été dans le délai de leur priorité
+                  </span>
+                  <span className={`stat-hint${data.sla.overdue ? ' sla-overdue-hint' : ''}`}>
+                    {data.sla.overdue
+                      ? `${data.sla.overdue} ticket${data.sla.overdue > 1 ? 's' : ''} en retard en ce moment`
+                      : 'Aucun ticket en retard en ce moment'}
+                  </span>
+                </div>
+                <BarList
+                  label="Taux de respect du délai par priorité"
+                  max={100}
+                  items={data.sla.byPriority
+                    .filter((p) => p.resolved > 0)
+                    .map((p) => ({
+                      key: p.priority,
+                      label: `${PRIORITY_LABELS[p.priority]} · ${p.targetHours} h`,
+                      value: p.respectedRate,
+                      display: `${p.respectedRate} %`,
+                      note: `${p.resolved} résolu${p.resolved > 1 ? 's' : ''}`,
+                    }))}
+                />
+              </div>
+            )}
           </Card>
 
           {/* US19 — satisfaction des demandeurs (notes données sur la période) */}
