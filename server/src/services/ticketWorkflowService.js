@@ -13,7 +13,7 @@ import { findTicketForUser, isStaff, populateTicket, withPeople } from './ticket
  * Enregistre puis diffuse (US07) : les participants qui ont le ticket ouvert le voient changer
  * sans recharger, les listes (file, « Mes tickets ») sont prévenues.
  */
-async function saveAndBroadcast(ticket) {
+export async function saveAndBroadcast(ticket) {
   await ticket.save();
   await populateTicket(ticket);
   const { people } = await withPeople(ticket);

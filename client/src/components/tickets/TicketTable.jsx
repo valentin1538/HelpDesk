@@ -1,4 +1,4 @@
-import { Users } from 'lucide-react';
+import { Paperclip, Users } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../../hooks/useAuth.js';
 import { CATEGORY_LABELS } from '../../constants/labels.js';
@@ -76,6 +76,16 @@ export default function TicketTable({
                     >
                       <Users size={12} aria-hidden="true" />
                       {ticket.impactCount + 1}
+                    </span>
+                  )}
+                  {/* US17 — captures jointes */}
+                  {ticket.attachments?.length > 0 && (
+                    <span
+                      className="list-attachments"
+                      title={`${ticket.attachments.length} pièce${ticket.attachments.length > 1 ? 's' : ''} jointe${ticket.attachments.length > 1 ? 's' : ''}`}
+                    >
+                      <Paperclip size={12} aria-hidden="true" />
+                      {ticket.attachments.length}
                     </span>
                   )}
                   {ticket.createdBy?._id && ticket.createdBy._id !== user._id && !showRequester && (

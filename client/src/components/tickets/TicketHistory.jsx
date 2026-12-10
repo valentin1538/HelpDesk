@@ -45,6 +45,18 @@ function describe(entry, people) {
       return <>{by} a annoncé un incident en cours à tous les utilisateurs</>;
     case 'incident_ended':
       return <>{by} a mis fin à l’annonce de l’incident</>;
+    case 'attachment_added': // US17
+      return (
+        <>
+          {by} a joint <strong>{entry.to}</strong>
+        </>
+      );
+    case 'attachment_removed':
+      return (
+        <>
+          {by} a retiré <strong>{entry.from}</strong>
+        </>
+      );
     case 'satisfaction_rated': // US19
       return (
         <>
