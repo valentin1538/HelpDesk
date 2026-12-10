@@ -356,3 +356,55 @@ Résultat : les conflits sont résolus en gardant les deux côtés, puis la suit
 2. Dans une revue, ne pas tout accepter : chaque demande reçoit une recommandation argumentée, y compris « ne rien changer ».
 3. Vérifier qu'une commande de contrôle **existe et s'exécute** avant de conclure qu'elle passe.
 4. Mettre à jour le planning et ce rapport **dans la PR de chaque élément**.
+
+## Sprint 6 — Clôture du projet (10/12/2026)
+
+### Prompts clés
+
+**1. Délégation de toute la fin de projet**
+
+> « On enchaîne sur le sprint 6 ? Rendu prévu demain avec présentation à faire, il me faut une documentation utilisateur aussi si pas encore créée, à toi de jouer pour finir le projet. »
+
+Résultat : le périmètre est découpé en cinq étapes suivies dans une liste visible : US18, US17, guide utilisateur, support de soutenance, clôture. Les décisions métier ouvertes au planning sont tranchées avec une justification, puis documentées (RG14) :
+
+- délai suspendu pendant « En attente », car l'attente dépend du demandeur et pas du support ;
+- stockage GridFS plutôt qu'un volume Docker, car rien de plus à sauvegarder ;
+- SVG refusé, car il peut contenir du script.
+
+Chaque US a une PR testée de bout en bout : Newman sur les deux seeds, temps réel, navigateur par rôle.
+→ **Retenu.**
+
+**2. Le guide utilisateur comme dernière revue**
+
+Le guide est illustré par des captures de l'application réelle, prises rôle par rôle sur une base de démonstration. En les prenant, l'IA a mesuré la largeur de la page « Nouveau ticket » et trouvé un défaut que ni les tests ni la revue n'avaient vu : la page défilait horizontalement à cause du champ fichier caché. Il a été corrigé dans la PR de l'US17 avant sa fusion. Les libellés cités dans le guide ont été vérifiés dans le code ; le guide disait « Je suis aussi concerné » au lieu de « Je suis aussi impacté », et a été corrigé.
+→ **Retenu.**
+
+**3. Support de soutenance**
+
+Le support reprend la charte Opale (Inter, accent violet) et les captures du guide. Il suit le déroulé attendu : besoin, produit par rôle, démo, architecture, données, qualité, méthode, IA, montée en charge, bilan. Chaque diapositive a des notes orateur. Les chiffres viennent de l'audit (603 assertions, 40 contrôles temps réel) ; un chiffre non vérifié (nombre de PR) est marqué comme arrondi.
+→ **Retenu**, à relire par l'équipe avant la soutenance.
+
+### Analyse critique
+
+**Apports**
+
+- **Sécurité des fichiers envoyés :**
+  - type vérifié par la signature du fichier, et pas par l'extension ou le type annoncé par le navigateur ;
+  - taille limitée avant la lecture complète (413) ;
+  - images servies avec `nosniff` et une politique qui interdit tout contenu actif ;
+  - suppression du fichier GridFS avec la pièce jointe, sans orphelin.
+- **Calcul du délai fiable :** le délai cible est recalculé à partir de l'historique à chaque enregistrement. Il reste donc juste après un changement de priorité, une mise en attente ou une réouverture. Les tickets existants sont mis à jour au démarrage du serveur.
+- **Tests qui trouvent de vrais défauts :** le filtre « En retard » était ignoré par le contrôleur (3 assertions Newman en échec) ; la barre de pourcentage du tableau de bord était mise à l'échelle de la plus grande valeur au lieu de 100 %.
+
+**Limites et points de vigilance**
+
+- L'IA peut produire beaucoup en peu de temps, mais elle ne remplace pas la **répétition orale** : le support et le scénario de démo doivent être repris par l'équipe.
+- Une dépendance de plus (`multer`) impose encore de reconstruire les conteneurs de développement : à rappeler à chaque ajout de dépendance.
+- Un défaut d'affichage (le débordement horizontal) n'a été trouvé qu'en regardant les pages : les tests d'API et de temps réel ne couvrent pas la mise en page.
+
+### Bilan sur l'ensemble du projet
+
+1. **Les prompts efficaces sont précis et ancrés** dans le code, les règles de gestion et le Kanban ; les demandes vagues ont été reformulées en questions fermées avant de coder.
+2. **Rien n'est fusionné sans preuve :** chaque PR est accompagnée de ses résultats de tests et d'une vérification dans le navigateur. Les seules erreurs de l'IA qui ont atteint l'équipe (un « lint OK » sans script, des conteneurs à reconstruire) viennent de résultats lus trop vite.
+3. **L'esprit critique compte autant que le code :** recommander de ne rien changer, redemander un mot de passe, refuser le SVG, suspendre un délai. Ces choix argumentés sont la vraie valeur ajoutée de l'assistant.
+4. **Le chef de projet garde la main :** fusions, priorités et revue en usage réel ont toujours été faites par l'équipe.
