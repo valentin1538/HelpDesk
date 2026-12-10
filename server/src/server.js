@@ -2,6 +2,7 @@ import http from 'node:http';
 import { env } from './config/env.js';
 import { connectDB, disconnectDB } from './config/db.js';
 import { initSocket } from './socket/index.js';
+import { backfillSla } from './services/slaService.js';
 import './models/index.js'; // enregistre les modèles : Mongoose crée les index au démarrage
 import app from './app.js';
 
@@ -11,6 +12,8 @@ import app from './app.js';
  */
 try {
   await connectDB();
+  const filled = await backfillSla();
+  if (filled) console.log(`SLA calculé pour ${filled} ticket(s) existant(s)`);
 } catch (err) {
   console.error('Connexion MongoDB impossible :', err.message);
   process.exit(1);

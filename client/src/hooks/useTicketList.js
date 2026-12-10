@@ -7,7 +7,7 @@ import { useSocketEvent } from './useSocket.js';
 const LIVE_REFRESH_DELAY = 400;
 
 // Filtres conservés dans l'URL : la vue survit au rechargement et au retour depuis le détail d'un ticket
-const FILTER_KEYS = ['tab', 'priority', 'category', 'assignee', 'q', 'page'];
+const FILTER_KEYS = ['tab', 'priority', 'category', 'assignee', 'sla', 'q', 'page'];
 
 /**
  * US03 / US04 — État d'une liste de tickets (filtres dans l'URL, chargement, recherche différée).
@@ -28,6 +28,7 @@ export function useTicketList({ tabs, defaultTab, base = {} }) {
     priority: filters.priority,
     category: filters.category,
     assignedTo: filters.assignee,
+    sla: filters.sla, // US18 — « overdue » : tickets en retard
     q: filters.q,
     page,
   });
@@ -109,7 +110,9 @@ export function useTicketList({ tabs, defaultTab, base = {} }) {
     if (totalPages && page > totalPages) update({ page: totalPages });
   }, [totalPages, page, update]);
 
-  const hasFilters = Boolean(filters.priority || filters.category || filters.assignee || filters.q);
+  const hasFilters = Boolean(
+    filters.priority || filters.category || filters.assignee || filters.sla || filters.q,
+  );
 
   const tabCounts = useMemo(() => {
     const byStatus = state.data?.counts?.byStatus;
@@ -131,7 +134,7 @@ export function useTicketList({ tabs, defaultTab, base = {} }) {
     search,
     setSearch,
     update,
-    clearFilters: () => update({ priority: '', category: '', assignee: '', q: '' }),
+    clearFilters: () => update({ priority: '', category: '', assignee: '', sla: '', q: '' }),
     reload: () => setReloadKey((k) => k + 1),
   };
 }

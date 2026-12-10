@@ -365,6 +365,7 @@ erDiagram
     at: Date
   }],
   impactCount: Number,      // = impacted.length, dénormalisé (tri, seuil, statistiques)
+  sla: { targetHours, dueAt, pausedMs, pausedSince, breached }, // US18 — recalculé à chaque save
   incident: {               // US22 — incident de masse annoncé par le support, sinon null
     declaredAt: Date, declaredBy: ObjectId → users,
     message: String,        // ≤ 300 car., affiché dans le bandeau
@@ -518,16 +519,16 @@ Les gardes du client améliorent l'expérience ; **la sécurité reste assurée 
 
 ### Tickets
 
-| Méthode | Route                       | Accès                                        | Description                                                                                                                                                     |
-| ------- | --------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET     | `/tickets`                  | connecté                                     | Liste paginée. `user` : ses tickets (RG1). Filtres `?status=&priority=&category=&assignedTo=&createdBy=me&q=&sort=&page=&limit=`                                |
-| POST    | `/tickets`                  | connecté                                     | Créer un ticket                                                                                                                                                 |
-| GET     | `/tickets/:id`              | propriétaire / staff                         | Détail + historique                                                                                                                                             |
-| PATCH   | `/tickets/:id`              | staff (titre/desc : propriétaire si `open`)  | Modifier titre, description, catégorie, priorité                                                                                                                |
-| PATCH   | `/tickets/:id/status`       | staff ; user pour `closed` / réouverture     | `{ status }` — transitions RG3                                                                                                                                  |
-| PATCH   | `/tickets/:id/assign`       | tech (ticket libre ou le sien, RG12) / admin | `{ assignedTo }`                                                                                                                                                |
-| POST    | `/tickets/:id/satisfaction` | demandeur                                    | US19 — `{ rating: 1..5, comment? }` sur son ticket **fermé**, une seule fois → `200 { ticket }` · `400` · `403` · `409 TICKET_NOT_CLOSED` · `409 ALREADY_RATED` |
-| PATCH   | `/tickets/:id/priority`     | support                                      | `{ priority }` — US12                                                                                                                                           |
+| Méthode | Route                       | Accès                                        | Description                                                                                                                                                                                                        |
+| ------- | --------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| GET     | `/tickets`                  | connecté                                     | Liste paginée. `user` : ses tickets (RG1). Filtres `?status=&priority=&category=&assignedTo=&createdBy=me&sla=overdue&q=&sort=&page=&limit=` (`sla=overdue`, support : tickets en retard, RG14 ; `counts.overdue`) |
+| POST    | `/tickets`                  | connecté                                     | Créer un ticket                                                                                                                                                                                                    |
+| GET     | `/tickets/:id`              | propriétaire / staff                         | Détail + historique                                                                                                                                                                                                |
+| PATCH   | `/tickets/:id`              | staff (titre/desc : propriétaire si `open`)  | Modifier titre, description, catégorie, priorité                                                                                                                                                                   |
+| PATCH   | `/tickets/:id/status`       | staff ; user pour `closed` / réouverture     | `{ status }` — transitions RG3                                                                                                                                                                                     |
+| PATCH   | `/tickets/:id/assign`       | tech (ticket libre ou le sien, RG12) / admin | `{ assignedTo }`                                                                                                                                                                                                   |
+| POST    | `/tickets/:id/satisfaction` | demandeur                                    | US19 — `{ rating: 1..5, comment? }` sur son ticket **fermé**, une seule fois → `200 { ticket }` · `400` · `403` · `409 TICKET_NOT_CLOSED` · `409 ALREADY_RATED`                                                    |
+| PATCH   | `/tickets/:id/priority`     | support                                      | `{ priority }` — US12                                                                                                                                                                                              |
 
 **Détail de la liste (US03 « Mes tickets », US04 « File du support »)** — une seule route `GET /tickets`, `routes/ticketRoutes.js`, `services/ticketService.js`.
 
@@ -804,6 +805,8 @@ Ticket.aggregate([
 **Période** : 7, 30 ou 90 **jours calendaires de Paris** (aujourd'hui compris), et non « maintenant − N × 24 h » : sinon le premier jour de la courbe serait partiel et le total de la courbe différerait de l'indicateur. Les jours sans ticket sont complétés à 0 côté serveur ; au-delà de 31 jours, la courbe passe **à la semaine** (lundi) pour rester lisible.
 
 **Index** : `explain()` sur la base de démonstration (`--history`, ~170 tickets) : le `$or` est servi par **trois `IXSCAN`** (`createdAt`, `resolvedAt`, `status`), aucun `COLLSCAN`. Un index **partiel** sur `resolvedAt` (`$type: 'date'`) n'était pas retenu par le planificateur pour `resolvedAt ≥ from` : index complet.
+
+**Délai cible (US18, RG14)** : l'échéance est **recalculée à chaque enregistrement** du ticket (hook `pre('save')`, `models/sla.js`) à partir de son historique : création + délai de la priorité courante + durée des pauses terminées (statuts « En attente » et « Résolu »). Tous les chemins qui modifient un ticket (workflow, assignation, seed) restent ainsi cohérents sans code en double. Champs stockés et indexés (`{ status, sla.dueAt }`) pour que « en retard » soit une simple requête : `status ∈ {open, in_progress}` et `sla.dueAt < maintenant`. L'état affiché (`slaState` : en retard, à risque, en pause, dans les temps, respecté, dépassé) est un **virtuel** calculé à la lecture, puisqu'il dépend de l'heure. Au démarrage, `backfillSla()` calcule l'échéance des tickets créés avant l'US18. Statistique : facette `sla` (tickets résolus sur la période, `sla.breached`) → taux de respect global et par priorité, plus le nombre de tickets en retard en ce moment.
 
 **Satisfaction (US19)** : facette `satisfaction` — notes données sur la période (`satisfaction.at`), groupées par valeur → moyenne, nombre d'avis, part des notes 4 et 5 (`satisfiedRate`) et répartition 1 à 5. La note est imbriquée dans le ticket (`satisfaction { rating, comment?, at }`) : une par ticket, lue avec lui ; l'entrée d'historique `satisfaction_rated` la trace et le technicien assigné reçoit une notification. Affichée dans la carte « Satisfaction des demandeurs ».
 

@@ -1,11 +1,12 @@
 import * as ticketService from '../services/ticketService.js';
 
-// GET /api/tickets?status=&priority=&category=&assignedTo=&createdBy=&q=&sort=&page=&limit= → 200 { tickets, pagination, counts }
+// GET /api/tickets?status=&priority=&category=&assignedTo=&createdBy=&sla=&q=&sort=&page=&limit= → 200 { tickets, pagination, counts }
 export async function list(req, res) {
-  const { status, priority, category, assignedTo, createdBy, q, sort, page, limit } = req.query;
+  const { status, priority, category, assignedTo, createdBy, sla, q, sort, page, limit } =
+    req.query;
   res.json(
     await ticketService.listTickets(
-      { status, priority, category, assignedTo, createdBy, q, sort, page, limit },
+      { status, priority, category, assignedTo, createdBy, sla, q, sort, page, limit },
       req.user,
     ),
   );

@@ -1,4 +1,4 @@
-import { ACTIVE_STATUSES, Ticket } from '../models/index.js';
+import { ACTIVE_STATUSES, SLA_RUNNING_STATUSES, Ticket } from '../models/index.js';
 import { emitTicketCreated } from '../socket/emitters.js';
 import { notifyTicketCreated } from './notificationService.js';
 import { findTicketForUser, isStaff, populateTicket, withPeople } from './ticketAccess.js';
@@ -105,7 +105,7 @@ function excerptFor(ticket, search) {
   return `${start > 0 ? '…' : ''}${text.slice(start, end).trim()}${end < text.length ? '…' : ''}`;
 }
 
-async function buildFilter({ status, priority, category, assignedTo, createdBy, q }, user) {
+async function buildFilter({ status, priority, category, assignedTo, createdBy, q, sla }, user) {
   const scope = scopeOf(user, createdBy === 'me');
   const filter = {};
 
@@ -115,6 +115,13 @@ async function buildFilter({ status, priority, category, assignedTo, createdBy, 
   }
   if (priority) filter.priority = priority;
   if (category) filter.category = category;
+
+  // US18 — tickets en retard (support) : chrono en cours et échéance dépassée
+  if (sla === 'overdue' && isStaff(user)) {
+    const wanted = status ? status.split(',') : SLA_RUNNING_STATUSES;
+    filter.status = { $in: wanted.filter((s) => SLA_RUNNING_STATUSES.includes(s)) };
+    filter['sla.dueAt'] = { $lt: new Date() };
+  }
 
   if (assignedTo && isStaff(user)) {
     if (assignedTo === 'me') filter.assignedTo = user._id;
@@ -150,7 +157,7 @@ async function buildFilter({ status, priority, category, assignedTo, createdBy, 
  */
 async function countTickets(user, onlyMine) {
   const scope = scopeOf(user, onlyMine);
-  const [groups, unassigned, mine] = await Promise.all([
+  const [groups, unassigned, mine, overdue] = await Promise.all([
     Ticket.aggregate([{ $match: scope }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
     isStaff(user)
       ? Ticket.countDocuments({ status: { $in: ACTIVE_STATUSES }, assignedTo: null })
@@ -158,9 +165,16 @@ async function countTickets(user, onlyMine) {
     isStaff(user)
       ? Ticket.countDocuments({ status: { $in: ACTIVE_STATUSES }, assignedTo: user._id })
       : null,
+    // US18 — tickets en retard
+    isStaff(user)
+      ? Ticket.countDocuments({
+          status: { $in: SLA_RUNNING_STATUSES },
+          'sla.dueAt': { $lt: new Date() },
+        })
+      : null,
   ]);
   const byStatus = Object.fromEntries(groups.map((g) => [g._id, g.n]));
-  return isStaff(user) ? { byStatus, unassigned, mine } : { byStatus };
+  return isStaff(user) ? { byStatus, unassigned, mine, overdue } : { byStatus };
 }
 
 /**
